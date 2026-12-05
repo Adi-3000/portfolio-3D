@@ -162,7 +162,7 @@ export function LoadingScreen({ ready = false }) {
               textShadow: '0 2px 0 rgba(255, 255, 255, 0.7)',
             }}
           >
-            Sky Isle Portfolio
+            Aaditya's Portfolio
           </div>
           <div style={{ fontSize: '12px', fontWeight: 700, color: '#6B4E26', marginTop: '3px' }}>
             {progress >= 100 ? 'Welcome to the Island!' : 'Preparing meadows, crops & tide...'}
