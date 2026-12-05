@@ -251,9 +251,15 @@ export function getTerrainElevation(x, z) {
   const eastPadLock = 1 - smoothstep(0, 1.4, boxDist(x, z, 13.8, 1.4, 4.2, 3.8));
   y = lerp(y, 0, Math.max(westPadLock, eastPadLock));
 
-  // Gentle pastoral rolling hills across the broad meadows
-  const micro = (0.18 * Math.sin(x * 0.22 + z * 0.16) + 0.11 * Math.cos(x * 0.34 - z * 0.28)) * flatMask;
-  y += micro;
+  // Gentle pastoral rolling hillocks across the broad meadows (protected away from bay & stream)
+  const bayKeepFlat = 1 - smoothstep(BAY_X - 2.6, BAY_X - 0.6, x) * smoothstep(BAY_Z - 2.6, BAY_Z - 0.6, z);
+  const micro =
+    (0.32 * Math.sin(x * 0.2 + z * 0.15) +
+      0.2 * Math.cos(x * 0.31 - z * 0.25) +
+      0.18 * Math.sin(x * 0.12 - z * 0.18 + 1.1)) *
+    flatMask *
+    bayKeepFlat;
+  y += Math.max(-0.22, micro);
 
   // Slope down gently along South Cove shoreline into water (y = -0.38 at edge)
   const nearBayX = smoothstep(BAY_X - 0.7, BAY_X + 0.07, x) * smoothstep(BAY_Z - 0.75, BAY_Z, z);
@@ -819,9 +825,14 @@ export function IslandTerrain({ ...props }) {
         topUvs.push((x + 26) / 52, (z + 23) / 46);
         if (rIdx === N_R) ringY[tIdx] = ev.y;
 
-        // Vertex color tinting: sunlit meadow + darker rim + warm dirt near paths & banks
-        const sunMix = 0.5 + 0.5 * Math.sin(x * 0.28 + z * 0.22);
-        tmpCol.copy(cMidTint).lerp(cSunTint, sunMix * 0.85);
+        // Vertex color tinting: multi-octave sunlit meadow patches + darker rim + warm dirt near paths & banks
+        const macroA = 0.5 + 0.5 * Math.sin(x * 0.22 + z * 0.17) * Math.cos(x * 0.14 - z * 0.25);
+        const macroB = 0.5 + 0.5 * Math.sin(x * 0.43 - z * 0.37 + 1.3);
+        const sunMix = macroA * 0.65 + macroB * 0.35;
+        tmpCol.copy(cMidTint).lerp(cSunTint, sunMix * 0.92);
+        if (sunMix < 0.36) {
+          tmpCol.lerp(cEdgeTint, (0.36 - sunMix) * 0.72);
+        }
         if (rFrac > 0.86) {
           tmpCol.lerp(cEdgeTint, smoothstep(0.86, 1.0, rFrac) * 0.65);
         }
@@ -1118,6 +1129,13 @@ export function IslandTerrain({ ...props }) {
       });
     }
 
+    // Seal SE cove corner (x ~ 16.0..17.8, z ~ 8.8..10.4) solidly against the ocean tank
+    rimRockData.push(
+      { pos: [17.1, -1.65, 9.85], scale: [1.9, 2.5, 1.6], rotY: 0.4, hasMossCap: false },
+      { pos: [17.5, -2.6, 9.2], scale: [2.3, 3.6, 2.0], rotY: -0.3, hasMossCap: false },
+      { pos: [16.5, -3.1, 10.05], scale: [2.1, 3.8, 1.7], rotY: 0.15, hasMossCap: false }
+    );
+
     // Lower tapered floating-island rock facets & hanging keel spires (clear of South Cove cutout)
     const keelRockData = [];
     const keelCount = 16;
@@ -1234,6 +1252,7 @@ export function IslandTerrain({ ...props }) {
         metalness: 0,
         vertexColors: true,
         flatShading: true,
+        side: THREE.DoubleSide,
       }),
       cliffRockMat: new THREE.MeshStandardMaterial({
         color: '#FFFFFF',
@@ -1314,6 +1333,11 @@ export function IslandTerrain({ ...props }) {
       {/* Solid sculpted floating-island cliff & tapered underside keel down to y = -8.2 */}
       <mesh geometry={cliffGeo} material={texMats.cliffMat} castShadow receiveShadow />
 
+      {/* Solid SE corner cliff-to-tank buttress sealing the underside cleanly */}
+      <mesh position={[16.95, -4.3, 9.7]} material={texMats.cliffEarthBlockMat} castShadow receiveShadow>
+        <boxGeometry args={[2.1, 8.4, 1.9]} />
+      </mesh>
+
       {/* Lower tapered keel rock facets & hanging strata spires */}
       {keelRocks.map((kr, idx) => (
         <mesh
@@ -1339,8 +1363,8 @@ export function IslandTerrain({ ...props }) {
             <dodecahedronGeometry args={[0.58, 0]} />
           </mesh>
           {rk.hasMossCap && (
-            <mesh position={[0, 0.72, 0]} scale={[0.92, 0.28, 0.88]} material={texMats.grassCapMat} castShadow receiveShadow>
-              <dodecahedronGeometry args={[0.56, 1]} />
+            <mesh position={[0, 0.84, 0]} scale={[0.86, 0.32, 0.82]} material={texMats.grassCapMat} castShadow receiveShadow>
+              <dodecahedronGeometry args={[0.54, 1]} />
             </mesh>
           )}
         </group>

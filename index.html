@@ -8,6 +8,12 @@
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Interactive 3D Portfolio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&display=swap"
+      rel="stylesheet"
+    />
     <style>
       html,
       body,
@@ -20,6 +26,16 @@
         overscroll-behavior: none;
         background: #f8d59c;
         -webkit-tap-highlight-color: transparent;
+      }
+      @keyframes scrollUnroll {
+        0% {
+          opacity: 0;
+          transform: scaleY(0.18) translateY(-14px);
+        }
+        100% {
+          opacity: 1;
+          transform: scaleY(1) translateY(0);
+        }
       }
     </style>
   </head>

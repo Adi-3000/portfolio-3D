@@ -4,12 +4,14 @@ import * as THREE from 'three';
 import {
   getToonGradient,
   getFoliageLeafTexture,
+  getFoliageLeafBump,
   getWoodPlankTexture,
   getWoodBumpTexture,
   getMossyStoneTexture,
   getStoneBumpTexture,
   getEarthStrataTexture,
 } from '../utils/stylizedMaterials.js';
+import { useWorld } from '../../context/WorldContext.jsx';
 import {
   getTerrainElevation,
   getIslandBoundaryRadius,
@@ -50,27 +52,54 @@ const _color = new THREE.Color();
 let _cartoonLeafTexCache = null;
 function getCartoonFoliageTexture() {
   if (_cartoonLeafTexCache) return _cartoonLeafTexCache;
+  const size = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  // Clean luminous neutral-white painterly base so vertex colors (#92DD5B, #58AC3C, #34763B) stay pure
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  // Luminous neutral-white painterly base so vertex colors (#92DD5B, #58AC3C, #34763B) stay pure
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
   grad.addColorStop(0, '#FFFFFF');
-  grad.addColorStop(0.6, '#F7FCF3');
-  grad.addColorStop(1, '#E8F4E6');
+  grad.addColorStop(0.58, '#F6FCF2');
+  grad.addColorStop(1, '#E3F2E1');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, size, size);
 
-  // Subtle stylized cartoon leaf-arc highlights (no blotchy noise)
+  // Crisp painterly leaf-cluster silhouettes wrapped seamlessly
   const rng = createRng(717);
-  for (let i = 0; i < 48; i++) {
-    const x = rng() * 256;
-    const y = rng() * 256;
-    const r = 14 + rng() * 20;
-    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.32)' : 'rgba(180, 224, 175, 0.18)';
-    ctx.lineWidth = 2.2;
+  const tones = ['rgba(255,255,255,0.42)', 'rgba(232,246,226,0.34)', 'rgba(202,232,196,0.22)'];
+  for (let i = 0; i < 340; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const len = 18 + rng() * 24;
+    const wid = len * 0.45;
+    const ang = rng() * Math.PI * 2;
+    ctx.fillStyle = tones[i % tones.length];
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (x + ox + len < 0 || x + ox - len > size || y + oy + len < 0 || y + oy - len > size) continue;
+        ctx.save();
+        ctx.translate(x + ox, y + oy);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.5, 0);
+        ctx.quadraticCurveTo(0, -wid, len * 0.5, 0);
+        ctx.quadraticCurveTo(0, wid, -len * 0.5, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  // Subtle sunlit cartoon leaf-arc highlights
+  for (let i = 0; i < 95; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const r = 16 + rng() * 26;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.36)' : 'rgba(182, 226, 176, 0.2)';
+    ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(x, y, r, -Math.PI * 0.8, -Math.PI * 0.2);
@@ -87,44 +116,99 @@ function getCartoonFoliageTexture() {
   return tex;
 }
 
+const TREE_PALETTES = {
+  oak: { top: '#A0E256', mid: '#56A93B', bot: '#2E6E33' },
+  pine: { top: '#64AD64', mid: '#387D4B', bot: '#214E3A' },
+  amber: { top: '#FFD25A', mid: '#E39130', bot: '#9E4D20' },
+  blossom: { top: '#FFD7E5', mid: '#F29BB8', bot: '#B85E7E' },
+};
+
 const _leafClusterCache = new Map();
-function getCartoonCloudLobeGeo(variant = 0) {
-  const key = `cloud:${variant}`;
+function getCartoonCloudLobeGeo(variant = 0, paletteName = 'oak') {
+  const key = `cloud:${variant}:${paletteName}:v3`;
   if (_leafClusterCache.has(key)) return _leafClusterCache.get(key);
 
-  const geo = new THREE.SphereGeometry(1, 18, 12);
+  const geo = new THREE.IcosahedronGeometry(1, 1);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const v = new THREE.Vector3();
 
-  // Warm sunlit lime highlights -> vibrant emerald mid -> cool teal-green shadow undersides
-  const cTop = new THREE.Color('#92DD5B');
-  const cMid = new THREE.Color('#58AC3C');
-  const cBot = new THREE.Color('#34763B');
+  const pal = TREE_PALETTES[paletteName] || TREE_PALETTES.oak;
+  const cTop = new THREE.Color(pal.top);
+  const cMid = new THREE.Color(pal.mid);
+  const cBot = new THREE.Color(pal.bot);
   const tmpCol = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    // Smooth plump cloud cushion silhouette (no rough high-frequency noise)
+    // Organic sculpted leaf-cluster puff silhouette
+    const ang = Math.atan2(v.z, v.x);
+    const puff = 1 + 0.1 * Math.sin(ang * 3 + variant * 1.4) * Math.cos(v.y * 2.2) + 0.06 * Math.cos(ang * 5 - variant);
+    v.x *= puff;
+    v.z *= puff;
     if (v.y < -0.18) {
-      v.y = -0.18 + (v.y + 0.18) * 0.56;
-    } else if (v.y > 0.25) {
-      v.y = 0.25 + (v.y - 0.25) * 0.92;
+      v.y = -0.18 + (v.y + 0.18) * 0.62;
     }
     if (variant === 1) {
-      v.x *= 1.08;
-      v.z *= 0.96;
+      v.x *= 1.09;
+      v.z *= 0.94;
     } else if (variant === 2) {
-      v.x *= 0.95;
-      v.z *= 1.08;
+      v.x *= 0.94;
+      v.z *= 1.09;
     }
     pos.setXYZ(i, v.x, v.y, v.z);
 
-    const yNorm = clamp((v.y + 0.65) / 1.55, 0, 1);
-    if (yNorm >= 0.48) {
-      tmpCol.copy(cMid).lerp(cTop, smoothstep(0.48, 0.96, yNorm));
+    const yNorm = clamp((v.y + 0.72) / 1.62, 0, 1);
+    if (yNorm >= 0.46) {
+      tmpCol.copy(cMid).lerp(cTop, smoothstep(0.46, 0.96, yNorm));
     } else {
-      tmpCol.copy(cBot).lerp(cMid, smoothstep(0.04, 0.48, yNorm));
+      tmpCol.copy(cBot).lerp(cMid, smoothstep(0.04, 0.46, yNorm));
+    }
+    colors[i * 3 + 0] = tmpCol.r;
+    colors[i * 3 + 1] = tmpCol.g;
+    colors[i * 3 + 2] = tmpCol.b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  _leafClusterCache.set(key, geo);
+  return geo;
+}
+
+function getPineTierGeo(paletteName = 'pine') {
+  const key = `pineTier:${paletteName}`;
+  if (_leafClusterCache.has(key)) return _leafClusterCache.get(key);
+
+  const geo = new THREE.ConeGeometry(1, 1.25, 9, 3, false);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const v = new THREE.Vector3();
+  const pal = TREE_PALETTES[paletteName] || TREE_PALETTES.pine;
+  const cTop = new THREE.Color(pal.top);
+  const cMid = new THREE.Color(pal.mid);
+  const cBot = new THREE.Color(pal.bot);
+  const tmpCol = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const ang = Math.atan2(v.z, v.x);
+    const r = Math.hypot(v.x, v.z);
+    if (r > 0.05) {
+      // Gentle organic bough fluting
+      const flute = 1 + 0.1 * Math.sin(ang * 5 + v.y * 2.0);
+      v.x *= flute;
+      v.z *= flute;
+      if (v.y < -0.45) {
+        v.y -= 0.08 * Math.max(0, Math.sin(ang * 5));
+      }
+    }
+    pos.setXYZ(i, v.x, v.y, v.z);
+
+    const yNorm = clamp((v.y + 0.65) / 1.3, 0, 1);
+    if (yNorm >= 0.45) {
+      tmpCol.copy(cMid).lerp(cTop, smoothstep(0.45, 0.96, yNorm));
+    } else {
+      tmpCol.copy(cBot).lerp(cMid, smoothstep(0.05, 0.45, yNorm));
     }
     colors[i * 3 + 0] = tmpCol.r;
     colors[i * 3 + 1] = tmpCol.g;
@@ -227,21 +311,26 @@ function getOrganicLeafClusterGeo(seed = 1) {
 
 // Shared matte PBR wind material builder for instanced grass & wildflowers (zero per-frame JS loops)
 function createWindToonMaterial(options = {}) {
-  const uniforms = { uWindTime: { value: 0 } };
+  const uniforms = {
+    uWindTime: { value: 0 },
+    uPlayerPos: { value: new THREE.Vector3(999, 999, 999) },
+  };
   const mat = new THREE.MeshStandardMaterial({
     roughness: 0.82,
     metalness: 0,
     ...options,
   });
   mat.userData.windUniforms = uniforms;
-  mat.customProgramCacheKey = () => 'foliage-wind-std-v1';
+  mat.customProgramCacheKey = () => 'foliage-wind-std-v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = uniforms.uWindTime;
+    shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform float uWindTime;`
+        uniform float uWindTime;
+        uniform vec3 uPlayerPos;`
       )
       .replace(
         '#include <begin_vertex>',
@@ -250,13 +339,23 @@ function createWindToonMaterial(options = {}) {
           vec3 _instPos = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
           float _wPhase = _instPos.x * 0.45 + _instPos.z * 0.35;
         #else
+          vec3 _instPos = vec3(0.0);
           float _wPhase = 0.0;
         #endif
         float _hFrac = clamp(transformed.y * 2.25, 0.0, 1.5);
         float _bend = _hFrac * _hFrac;
         float _gust = sin(uWindTime * 2.15 + _wPhase) + 0.42 * cos(uWindTime * 3.35 - _wPhase * 1.25);
-        transformed.x += _gust * 0.055 * _bend;
-        transformed.z += sin(uWindTime * 1.7 + _wPhase * 0.85) * 0.038 * _bend;`
+        transformed.x += _gust * 0.062 * _bend;
+        transformed.z += sin(uWindTime * 1.7 + _wPhase * 0.85) * 0.042 * _bend;
+        vec2 _pDelta = _instPos.xz - uPlayerPos.xz;
+        float _pDist = length(_pDelta);
+        if (_pDist < 1.15 && _pDist > 0.001) {
+          float _push = (1.0 - smoothstep(0.15, 1.15, _pDist)) * 0.28 * _hFrac;
+          vec2 _pushDir = _pDelta / _pDist;
+          transformed.x += _pushDir.x * _push;
+          transformed.z += _pushDir.y * _push;
+          transformed.y -= _push * 0.24;
+        }`
       );
   };
   return mat;
@@ -271,43 +370,48 @@ function createWindToonMaterial(options = {}) {
 export function StylizedTree({ variant = 'oak', height = 4.2, phaseOffset = 0, ...props }) {
   const canopyRef = useRef();
 
-  const { trunkGeo, rootGeos, branchGeos, lobes, scallopedFans, scaleFactor, barkMat, tierMats } = useMemo(() => {
-    const isTall = variant === 'pine' || variant === 'tall';
+  const { trunkGeo, rootGeos, branchGeos, lobes, scaleFactor, barkMat, tierMats, paletteName, isTall } = useMemo(() => {
+    const tall = variant === 'pine' || variant === 'tall';
     const isYoung = variant === 'young' || variant === 'sapling';
     const isRound = variant === 'round';
-    const baseHeight = isTall ? 4.8 : isYoung ? 3.2 : isRound ? 3.9 : 4.2;
+    const palName = tall ? 'pine' : variant === 'amber' ? 'amber' : variant === 'blossom' ? 'blossom' : 'oak';
+    const baseHeight = tall ? 4.9 : isYoung ? 3.2 : isRound ? 4.0 : 4.4;
     const s = height / baseHeight;
 
     // Curved tapered trunk rooted cleanly at y = 0
-    const trunkPts = isTall
+    const trunkPts = tall
       ? [
           new THREE.Vector3(0, 0, 0),
-          new THREE.Vector3(0.05, 0.9, 0.03),
-          new THREE.Vector3(-0.04, 1.9, -0.02),
-          new THREE.Vector3(0.03, 2.95, 0.02),
+          new THREE.Vector3(0.04, 0.95, 0.02),
+          new THREE.Vector3(-0.03, 2.0, -0.02),
+          new THREE.Vector3(0.02, 3.1, 0.02),
         ]
       : isYoung
       ? [
           new THREE.Vector3(0, 0, 0),
-          new THREE.Vector3(0.05, 0.55, 0.03),
-          new THREE.Vector3(-0.03, 1.15, -0.02),
-          new THREE.Vector3(0.01, 1.7, 0.02),
+          new THREE.Vector3(0.04, 0.58, 0.02),
+          new THREE.Vector3(-0.03, 1.22, -0.02),
+          new THREE.Vector3(0.01, 1.82, 0.02),
         ]
       : [
           new THREE.Vector3(0, 0, 0),
-          new THREE.Vector3(0.09, 0.62, 0.05),
-          new THREE.Vector3(0.03, 1.35, -0.04),
-          new THREE.Vector3(-0.05, 2.08, 0.03),
+          new THREE.Vector3(0.08, 0.68, 0.04),
+          new THREE.Vector3(0.02, 1.48, -0.04),
+          new THREE.Vector3(-0.04, 2.24, 0.03),
         ];
 
     const curve = new THREE.CatmullRomCurve3(trunkPts);
     const tubeSegs = 14;
     const radialSegs = 10;
-    const baseRadius = isYoung ? 0.16 : isTall ? 0.22 : 0.26;
+    const baseRadius = isYoung ? 0.14 : tall ? 0.19 : 0.22;
     const tGeo = new THREE.TubeGeometry(curve, tubeSegs, baseRadius, radialSegs, false);
 
-    // Taper trunk from flared root collar at y = 0 to slender crown neck
+    // Taper trunk from flared root collar at y = 0 to slender crown neck + mossy root collar tint
     const pos = tGeo.attributes.position;
+    const trunkColors = new Float32Array(pos.count * 3);
+    const cMoss = new THREE.Color('#789A4B');
+    const cPure = new THREE.Color('#FFFFFF');
+    const tmpCol = new THREE.Color();
     const tmp = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
       const ringIdx = Math.floor(i / (radialSegs + 1));
@@ -316,37 +420,52 @@ export function StylizedTree({ variant = 'oak', height = 4.2, phaseOffset = 0, .
       tmp.fromBufferAttribute(pos, i).sub(center);
       const flare = v < 0.18 ? 1.58 - v * 2.9 : 1.04 - v * 0.64;
       tmp.multiplyScalar(flare);
-      pos.setXYZ(i, center.x + tmp.x, Math.max(0, center.y + tmp.y), center.z + tmp.z);
+      const wy = Math.max(0, center.y + tmp.y);
+      pos.setXYZ(i, center.x + tmp.x, wy, center.z + tmp.z);
+      const mossMix = smoothstep(0.0, 0.52, wy);
+      tmpCol.copy(cMoss).lerp(cPure, mossMix);
+      trunkColors[i * 3 + 0] = tmpCol.r;
+      trunkColors[i * 3 + 1] = tmpCol.g;
+      trunkColors[i * 3 + 2] = tmpCol.b;
     }
+    tGeo.setAttribute('color', new THREE.BufferAttribute(trunkColors, 3));
     tGeo.computeVertexNormals();
 
-    // Curved exposed spreading roots tucked cleanly into y = 0
+    // Subtle rounded root knuckles tucked into y = 0
     const rootAngles = isYoung ? [0.4, 2.5, 4.6] : [0.25, 1.85, 3.4, 5.0];
     const rGeos = rootAngles.map((ang, idx) => {
-      const len = (isYoung ? 0.36 : 0.58) + (idx % 2) * 0.08;
+      const len = (isYoung ? 0.2 : 0.32) + (idx % 2) * 0.05;
       const dx = Math.cos(ang);
       const dz = Math.sin(ang);
       const rCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(dx * baseRadius * 0.55, 0.22, dz * baseRadius * 0.55),
-        new THREE.Vector3(dx * (baseRadius + len * 0.45), 0.09, dz * (baseRadius + len * 0.45)),
-        new THREE.Vector3(dx * (baseRadius + len), -0.02, dz * (baseRadius + len)),
+        new THREE.Vector3(dx * baseRadius * 0.5, 0.16, dz * baseRadius * 0.5),
+        new THREE.Vector3(dx * (baseRadius + len * 0.5), 0.06, dz * (baseRadius + len * 0.5)),
+        new THREE.Vector3(dx * (baseRadius + len), -0.03, dz * (baseRadius + len)),
       ]);
-      const rg = new THREE.TubeGeometry(rCurve, 7, isYoung ? 0.05 : 0.075, 6, false);
+      const rg = new THREE.TubeGeometry(rCurve, 7, isYoung ? 0.045 : 0.068, 6, false);
       const rPos = rg.attributes.position;
+      const rColors = new Float32Array(rPos.count * 3);
       for (let i = 0; i < rPos.count; i++) {
         const ring = Math.floor(i / 7);
         const f = ring / 7;
         const c = rCurve.getPointAt(Math.min(1, f));
         tmp.fromBufferAttribute(rPos, i).sub(c);
-        tmp.multiplyScalar(1.15 - f * 0.72);
-        rPos.setXYZ(i, c.x + tmp.x, Math.max(-0.02, c.y + tmp.y), c.z + tmp.z);
+        tmp.multiplyScalar(1.1 - f * 0.65);
+        const wy = Math.max(-0.03, c.y + tmp.y);
+        rPos.setXYZ(i, c.x + tmp.x, wy, c.z + tmp.z);
+        const mossMix = smoothstep(0.0, 0.22, wy);
+        tmpCol.copy(cMoss).lerp(cPure, mossMix);
+        rColors[i * 3 + 0] = tmpCol.r;
+        rColors[i * 3 + 1] = tmpCol.g;
+        rColors[i * 3 + 2] = tmpCol.b;
       }
+      rg.setAttribute('color', new THREE.BufferAttribute(rColors, 3));
       rg.computeVertexNormals();
       return rg;
     });
 
     // Forked curved branches reaching cleanly into canopy clusters
-    const branchSpecs = isTall
+    const branchSpecs = tall
       ? [
           [
             [0.02, 1.75, 0.01],
@@ -402,6 +521,9 @@ export function StylizedTree({ variant = 'oak', height = 4.2, phaseOffset = 0, .
         tmp.multiplyScalar(1.05 - f * 0.55);
         bPos.setXYZ(i, c.x + tmp.x, c.y + tmp.y, c.z + tmp.z);
       }
+      const bColors = new Float32Array(bPos.count * 3);
+      bColors.fill(1);
+      bg.setAttribute('color', new THREE.BufferAttribute(bColors, 3));
       bg.computeVertexNormals();
       return bg;
     });
@@ -420,104 +542,96 @@ export function StylizedTree({ variant = 'oak', height = 4.2, phaseOffset = 0, .
     };
 
     const lobeList = [];
-    const fanList = [];
 
-    if (isTall) {
-      // Tiered storybook cartoon pine with 4 conical scalloped leaf-cluster tiers
+    if (tall) {
+      // Crisp layered evergreen spruce tiers (zero artificial collars)
       lobeList.push(
-        { pos: [0, 2.1, 0], s: [1.1, 0.65, 1.1], tier: 0, v: 0 },
-        { pos: [0, 2.8, 0], s: [0.92, 0.62, 0.92], tier: 1, v: 1 },
-        { pos: [0, 3.48, 0], s: [0.72, 0.58, 0.72], tier: 1, v: 2 },
-        { pos: [0, 4.05, 0], s: [0.48, 0.56, 0.48], tier: 2, v: 0 },
-        { pos: [0.02, 4.46, 0.01], s: [0.28, 0.36, 0.28], tier: 2, v: 0 }
+        { pos: [0, 2.05, 0], s: [1.32, 1.05, 1.32], tier: 0, v: 0, pine: true },
+        { pos: [0, 2.75, 0], s: [1.08, 1.0, 1.08], tier: 1, v: 1, pine: true },
+        { pos: [0, 3.45, 0], s: [0.82, 0.96, 0.82], tier: 1, v: 2, pine: true },
+        { pos: [0, 4.1, 0], s: [0.54, 0.9, 0.54], tier: 2, v: 0, pine: true }
       );
-      addFanRing(fanList, 7, 1.92, 0.55, 1.18, 0.36, 0.0, 0);
-      addFanRing(fanList, 6, 2.62, 0.44, 1.02, 0.34, 0.45, 1);
-      addFanRing(fanList, 5, 3.3, 0.32, 0.84, 0.3, 0.2, 2);
-      addFanRing(fanList, 4, 3.9, 0.16, 0.6, 0.22, 0.6, 2);
     } else if (isYoung) {
-      // Young sapling with plump 2-tier cloud crown + scalloped leaf collar
       lobeList.push(
-        { pos: [0, 1.88, 0], s: [0.82, 0.62, 0.82], tier: 0, v: 1 },
-        { pos: [0.32, 2.02, 0.18], s: [0.56, 0.48, 0.56], tier: 1, v: 0 },
-        { pos: [-0.3, 2.04, -0.16], s: [0.54, 0.46, 0.54], tier: 1, v: 2 },
-        { pos: [0.02, 2.38, 0.04], s: [0.62, 0.54, 0.62], tier: 2, v: 0 }
+        { pos: [0, 2.0, 0], s: [0.76, 0.66, 0.76], tier: 0, v: 1 },
+        { pos: [0.36, 2.18, 0.2], s: [0.56, 0.5, 0.56], tier: 1, v: 0 },
+        { pos: [-0.34, 2.15, -0.18], s: [0.54, 0.48, 0.54], tier: 1, v: 2 },
+        { pos: [0.02, 2.52, 0.04], s: [0.6, 0.54, 0.6], tier: 2, v: 0 }
       );
-      addFanRing(fanList, 6, 1.76, 0.42, 0.88, 0.24, 0.25, 0);
-      addFanRing(fanList, 5, 2.16, 0.28, 0.72, 0.16, 0.65, 2);
     } else if (isRound) {
-      // Plump rounded meadow tree with soft cloud domes & lower scalloped ruff
       lobeList.push(
-        { pos: [0, 2.3, 0], s: [1.18, 0.88, 1.18], tier: 1, v: 0 },
-        { pos: [0.58, 2.26, 0.34], s: [0.76, 0.64, 0.76], tier: 0, v: 1 },
-        { pos: [-0.58, 2.28, 0.3], s: [0.74, 0.64, 0.74], tier: 0, v: 2 },
-        { pos: [0.02, 2.28, -0.62], s: [0.76, 0.64, 0.76], tier: 0, v: 1 },
-        { pos: [0.28, 2.94, 0.18], s: [0.72, 0.62, 0.72], tier: 2, v: 0 },
-        { pos: [-0.28, 2.92, -0.16], s: [0.7, 0.6, 0.7], tier: 2, v: 2 },
-        { pos: [0, 3.2, 0.02], s: [0.74, 0.58, 0.74], tier: 2, v: 0 }
+        { pos: [0, 2.45, 0], s: [1.14, 0.88, 1.14], tier: 1, v: 0 },
+        { pos: [0.64, 2.38, 0.36], s: [0.76, 0.64, 0.76], tier: 0, v: 1 },
+        { pos: [-0.62, 2.42, 0.32], s: [0.74, 0.64, 0.74], tier: 0, v: 2 },
+        { pos: [0.04, 2.38, -0.66], s: [0.76, 0.62, 0.76], tier: 0, v: 1 },
+        { pos: [0.3, 3.04, 0.2], s: [0.74, 0.64, 0.74], tier: 2, v: 0 },
+        { pos: [-0.28, 3.02, -0.18], s: [0.7, 0.6, 0.7], tier: 2, v: 2 },
+        { pos: [0, 3.36, 0.02], s: [0.72, 0.58, 0.72], tier: 2, v: 0 }
       );
-      addFanRing(fanList, 8, 2.04, 0.64, 1.12, 0.24, 0.15, 0);
-      addFanRing(fanList, 6, 2.58, 0.52, 0.92, 0.16, 0.55, 1);
     } else {
-      // Hero storybook oak matching reference diorama: lush 3-tier cloud domes + scalloped leaf skirts
+      // Airy asymmetric storybook canopy (sculpted faceted leaf puffs)
       lobeList.push(
-        // Base shadow dome & wide outer shoulder lobes
-        { pos: [0, 2.25, 0], s: [1.24, 0.74, 1.24], tier: 0, v: 0 },
-        { pos: [0.78, 2.2, 0.42], s: [0.8, 0.6, 0.8], tier: 0, v: 1 },
-        { pos: [-0.78, 2.22, 0.36], s: [0.78, 0.6, 0.78], tier: 0, v: 2 },
-        { pos: [0.46, 2.22, -0.72], s: [0.78, 0.6, 0.78], tier: 0, v: 1 },
-        { pos: [-0.52, 2.2, -0.68], s: [0.78, 0.6, 0.78], tier: 0, v: 2 },
-        { pos: [0.0, 2.26, 0.82], s: [0.78, 0.6, 0.78], tier: 0, v: 0 },
-        // Mid emerald cloud tier
-        { pos: [0, 2.74, 0], s: [1.1, 0.78, 1.1], tier: 1, v: 0 },
-        { pos: [0.68, 2.72, 0.14], s: [0.74, 0.58, 0.74], tier: 1, v: 1 },
-        { pos: [-0.66, 2.7, 0.1], s: [0.74, 0.58, 0.74], tier: 1, v: 2 },
-        { pos: [0.06, 2.7, -0.64], s: [0.72, 0.58, 0.72], tier: 1, v: 1 },
-        { pos: [-0.08, 2.74, 0.64], s: [0.7, 0.56, 0.7], tier: 1, v: 2 },
-        // Sunlit lime upper crown domes
-        { pos: [0.34, 3.24, 0.22], s: [0.68, 0.56, 0.68], tier: 2, v: 0 },
-        { pos: [-0.34, 3.22, -0.14], s: [0.66, 0.54, 0.66], tier: 2, v: 1 },
-        { pos: [0.02, 3.48, 0.04], s: [0.72, 0.58, 0.72], tier: 2, v: 0 }
+        { pos: [0, 2.42, 0], s: [1.15, 0.76, 1.15], tier: 0, v: 0 },
+        { pos: [0.82, 2.36, 0.46], s: [0.82, 0.64, 0.82], tier: 0, v: 1 },
+        { pos: [-0.84, 2.38, 0.38], s: [0.8, 0.62, 0.8], tier: 0, v: 2 },
+        { pos: [0.48, 2.34, -0.78], s: [0.8, 0.62, 0.8], tier: 0, v: 1 },
+        { pos: [-0.54, 2.36, -0.72], s: [0.78, 0.62, 0.78], tier: 0, v: 2 },
+        { pos: [0.02, 2.42, 0.86], s: [0.78, 0.6, 0.78], tier: 0, v: 0 },
+        { pos: [0.08, 2.92, -0.04], s: [1.02, 0.76, 1.02], tier: 1, v: 0 },
+        { pos: [0.72, 2.86, 0.16], s: [0.72, 0.58, 0.72], tier: 1, v: 1 },
+        { pos: [-0.68, 2.88, 0.12], s: [0.72, 0.58, 0.72], tier: 1, v: 2 },
+        { pos: [-0.08, 2.88, 0.68], s: [0.68, 0.56, 0.68], tier: 1, v: 2 },
+        { pos: [0.36, 3.4, 0.24], s: [0.66, 0.56, 0.66], tier: 2, v: 0 },
+        { pos: [-0.36, 3.36, -0.16], s: [0.64, 0.54, 0.64], tier: 2, v: 1 },
+        { pos: [0.02, 3.66, 0.04], s: [0.68, 0.56, 0.68], tier: 2, v: 0 }
       );
-      addFanRing(fanList, 9, 2.02, 0.78, 1.2, 0.25, 0.1, 0);
-      addFanRing(fanList, 7, 2.54, 0.58, 1.0, 0.18, 0.52, 1);
-      addFanRing(fanList, 5, 3.08, 0.34, 0.78, 0.1, 0.28, 2);
     }
 
     const barkTex = getWoodPlankTexture('bark', 1, 2);
     const barkBump = getWoodBumpTexture('bark', 1, 2);
     const leafTex = getCartoonFoliageTexture();
+    const leafBump = getFoliageLeafBump(2);
 
     const bMat = new THREE.MeshStandardMaterial({
       color: variant === 'birch' ? '#F7EFE4' : '#FFFFFF',
       map: barkTex,
       bumpMap: barkBump,
-      bumpScale: 0.035,
+      bumpScale: 0.04,
       roughness: 0.86,
       metalness: 0,
+      vertexColors: true,
     });
 
-    // 3 shared clean cartoon foliage materials (lower teal-shadow, mid emerald, sunlit crown)
+    // 3 shared crisp faceted stylized foliage materials
     const tMats = [
       new THREE.MeshStandardMaterial({
         color: '#D5EADC',
         map: leafTex,
+        bumpMap: leafBump,
+        bumpScale: 0.035,
         roughness: 0.84,
         metalness: 0,
+        flatShading: true,
         vertexColors: true,
       }),
       new THREE.MeshStandardMaterial({
         color: '#ECF8E8',
         map: leafTex,
-        roughness: 0.83,
+        bumpMap: leafBump,
+        bumpScale: 0.035,
+        roughness: 0.82,
         metalness: 0,
+        flatShading: true,
         vertexColors: true,
       }),
       new THREE.MeshStandardMaterial({
         color: '#FFFFFF',
         map: leafTex,
-        roughness: 0.82,
+        bumpMap: leafBump,
+        bumpScale: 0.035,
+        roughness: 0.8,
         metalness: 0,
+        flatShading: true,
         vertexColors: true,
       }),
     ];
@@ -527,10 +641,11 @@ export function StylizedTree({ variant = 'oak', height = 4.2, phaseOffset = 0, .
       rootGeos: rGeos,
       branchGeos: bGeos,
       lobes: lobeList,
-      scallopedFans: fanList,
       scaleFactor: s,
       barkMat: bMat,
       tierMats: tMats,
+      paletteName: palName,
+      isTall: tall,
     };
   }, [variant, height]);
 
@@ -558,28 +673,16 @@ export function StylizedTree({ variant = 'oak', height = 4.2, phaseOffset = 0, .
           <mesh key={`br-${idx}`} geometry={bg} material={barkMat} castShadow receiveShadow />
         ))}
 
-        {/* Layered smooth cloud lobes + crisp scalloped cartoon leaf-cluster skirts */}
+        {/* Layered sculpted faceted leaf clusters */}
         <group ref={canopyRef}>
           {lobes.map((l, idx) => (
             <mesh
               key={`lb-${idx}`}
-              geometry={getCartoonCloudLobeGeo(l.v)}
+              geometry={l.pine ? getPineTierGeo(paletteName) : getCartoonCloudLobeGeo(l.v, paletteName)}
               material={tierMats[l.tier]}
               position={l.pos}
               scale={l.s}
               rotation={[0, idx * 0.85, 0]}
-              castShadow
-              receiveShadow
-            />
-          ))}
-          {scallopedFans.map((f, idx) => (
-            <mesh
-              key={`fn-${idx}`}
-              geometry={getScallopedLeafFanGeo()}
-              material={tierMats[f.tier]}
-              position={f.pos}
-              rotation={f.rot}
-              scale={f.scale}
               castShadow
               receiveShadow
             />
@@ -597,35 +700,15 @@ export function StylizedTree({ variant = 'oak', height = 4.2, phaseOffset = 0, .
 export function BushCluster({ phaseOffset = 0, berries = true, ...props }) {
   const bushRef = useRef();
 
-  const { lobes, fans, berryDots, tierMats } = useMemo(() => {
+  const { lobes, berryDots, tierMats } = useMemo(() => {
     const lobeList = [
-      { pos: [0, 0.32, 0], s: [0.46, 0.38, 0.46], tier: 1, v: 0 },
-      { pos: [0.28, 0.24, 0.16], s: [0.34, 0.28, 0.34], tier: 0, v: 1 },
-      { pos: [-0.28, 0.25, 0.18], s: [0.34, 0.28, 0.34], tier: 0, v: 2 },
+      { pos: [0, 0.34, 0], s: [0.46, 0.38, 0.46], tier: 1, v: 0 },
+      { pos: [0.28, 0.25, 0.16], s: [0.34, 0.28, 0.34], tier: 0, v: 1 },
+      { pos: [-0.28, 0.26, 0.18], s: [0.34, 0.28, 0.34], tier: 0, v: 2 },
       { pos: [0.04, 0.26, -0.28], s: [0.34, 0.28, 0.34], tier: 0, v: 1 },
-      { pos: [0.14, 0.46, 0.08], s: [0.31, 0.27, 0.31], tier: 2, v: 0 },
-      { pos: [-0.14, 0.45, -0.06], s: [0.3, 0.26, 0.3], tier: 2, v: 2 },
+      { pos: [0.14, 0.48, 0.08], s: [0.31, 0.27, 0.31], tier: 2, v: 0 },
+      { pos: [-0.14, 0.47, -0.06], s: [0.3, 0.26, 0.3], tier: 2, v: 2 },
     ];
-
-    const fanList = [];
-    for (let i = 0; i < 7; i++) {
-      const yaw = (i / 7) * Math.PI * 2 + 0.15;
-      fanList.push({
-        pos: [Math.sin(yaw) * 0.26, 0.18, Math.cos(yaw) * 0.26],
-        rot: [0.18, yaw, 0],
-        scale: [0.56, 0.52, 0.56],
-        tier: 0,
-      });
-    }
-    for (let i = 0; i < 5; i++) {
-      const yaw = (i / 5) * Math.PI * 2 + 0.52;
-      fanList.push({
-        pos: [Math.sin(yaw) * 0.16, 0.38, Math.cos(yaw) * 0.16],
-        rot: [-0.08, yaw, 0],
-        scale: [0.46, 0.44, 0.46],
-        tier: 2,
-      });
-    }
 
     const dotList = berries
       ? [
@@ -645,31 +728,41 @@ export function BushCluster({ phaseOffset = 0, berries = true, ...props }) {
       : [];
 
     const leafTex = getCartoonFoliageTexture();
+    const leafBump = getFoliageLeafBump(2);
     const tMats = [
       new THREE.MeshStandardMaterial({
         color: '#D6ECDC',
         map: leafTex,
+        bumpMap: leafBump,
+        bumpScale: 0.032,
         roughness: 0.84,
         metalness: 0,
+        flatShading: true,
         vertexColors: true,
       }),
       new THREE.MeshStandardMaterial({
         color: '#EDF9E8',
         map: leafTex,
-        roughness: 0.83,
+        bumpMap: leafBump,
+        bumpScale: 0.032,
+        roughness: 0.82,
         metalness: 0,
+        flatShading: true,
         vertexColors: true,
       }),
       new THREE.MeshStandardMaterial({
         color: '#FFFFFF',
         map: leafTex,
-        roughness: 0.82,
+        bumpMap: leafBump,
+        bumpScale: 0.032,
+        roughness: 0.8,
         metalness: 0,
+        flatShading: true,
         vertexColors: true,
       }),
     ];
 
-    return { lobes: lobeList, fans: fanList, berryDots: dotList, tierMats: tMats };
+    return { lobes: lobeList, berryDots: dotList, tierMats: tMats };
   }, [berries]);
 
   useFrame(({ clock }) => {
@@ -686,23 +779,11 @@ export function BushCluster({ phaseOffset = 0, berries = true, ...props }) {
         {lobes.map((l, idx) => (
           <mesh
             key={`bl-${idx}`}
-            geometry={getCartoonCloudLobeGeo(l.v)}
+            geometry={getCartoonCloudLobeGeo(l.v, 'oak')}
             material={tierMats[l.tier]}
             position={l.pos}
             scale={l.s}
             rotation={[0, idx * 1.1, 0]}
-            castShadow
-            receiveShadow
-          />
-        ))}
-        {fans.map((f, idx) => (
-          <mesh
-            key={`bf-${idx}`}
-            geometry={getScallopedLeafFanGeo()}
-            material={tierMats[f.tier]}
-            position={f.pos}
-            rotation={f.rot}
-            scale={f.scale}
             castShadow
             receiveShadow
           />
@@ -826,6 +907,7 @@ export function FernCluster({ phaseOffset = 0, fronds = 7, ...props }) {
  */
 export function SwayingGrassPatch({ count = 60, radius = 3.5, seed = 1, instances = null, ...props }) {
   const meshRef = useRef();
+  const { playerPosRef } = useWorld();
 
   // Single 5-blade gracefully curved tapered grass tuft geometry rooted cleanly at y = 0
   const tuftGeo = useMemo(() => {
@@ -833,17 +915,17 @@ export function SwayingGrassPatch({ count = 60, radius = 3.5, seed = 1, instance
     const colors = [];
     const indices = [];
 
-    const cRoot = new THREE.Color('#346B26');
-    const cMid = new THREE.Color('#63B544');
-    const cTip = new THREE.Color('#9FE562');
+    const cRoot = new THREE.Color('#64A93F');
+    const cMid = new THREE.Color('#80CA52');
+    const cTip = new THREE.Color('#B6EE72');
     const tmp = new THREE.Color();
 
     const blades = [
-      { ox: 0.0, oz: 0.0, rotY: 0.1, lean: 0.075, h: 0.42, w: 0.068 },
-      { ox: 0.035, oz: 0.02, rotY: 1.4, lean: 0.125, h: 0.35, w: 0.056 },
-      { ox: -0.032, oz: 0.015, rotY: 2.7, lean: 0.115, h: 0.33, w: 0.054 },
-      { ox: 0.015, oz: -0.032, rotY: 4.0, lean: 0.135, h: 0.31, w: 0.052 },
-      { ox: -0.022, oz: -0.025, rotY: 5.2, lean: 0.1, h: 0.27, w: 0.048 },
+      { ox: 0.0, oz: 0.0, rotY: 0.1, lean: 0.085, h: 0.46, w: 0.095 },
+      { ox: 0.045, oz: 0.025, rotY: 1.4, lean: 0.135, h: 0.39, w: 0.078 },
+      { ox: -0.042, oz: 0.02, rotY: 2.7, lean: 0.125, h: 0.37, w: 0.076 },
+      { ox: 0.02, oz: -0.042, rotY: 4.0, lean: 0.145, h: 0.35, w: 0.072 },
+      { ox: -0.028, oz: -0.032, rotY: 5.2, lean: 0.11, h: 0.31, w: 0.068 },
     ];
 
     let vBase = 0;
@@ -939,7 +1021,15 @@ export function SwayingGrassPatch({ count = 60, radius = 3.5, seed = 1, instance
   }, [instanceData]);
 
   useFrame(({ clock }) => {
-    windMat.userData.windUniforms.uWindTime.value = clock.elapsedTime + seed * 0.37;
+    const u = windMat.userData.windUniforms;
+    u.uWindTime.value = clock.elapsedTime + seed * 0.37;
+    if (playerPosRef?.current) {
+      u.uPlayerPos.value.set(
+        playerPosRef.current.x,
+        playerPosRef.current.y,
+        playerPosRef.current.z
+      );
+    }
   });
 
   if (effectiveCount === 0) return null;
@@ -1598,26 +1688,28 @@ function isZoneClear(x, z, margin = 0, { avoidShowcaseTrees = false } = {}) {
  * ~16 mossy boulders, ~2,600 instanced curved grass tufts, and ~720 instanced 3D wildflowers,
  * while keeping all landmark pads, paths, stream, bridge, and SE bay cutout cleanly clear.
  */
-export function IslandDenseFoliage({ ...props }) {
-  const { trees, bushes, ferns, rocks, grassInstances, flowerInstances } = useMemo(() => {
-    const rng = createRng(4242);
+let _denseFoliageCache = null;
 
-    // 1. ~32 varied trees framing valleys, groves, ridges & perimeter of 25.6x22.8 island
+function getDenseFoliageLayout() {
+  if (_denseFoliageCache) return _denseFoliageCache;
+  const rng = createRng(4242);
+
+    // 1. ~34 varied trees framing valleys, groves, ridges & perimeter of 25.6x22.8 island
     const treeCandidates = [
       // West Valley perimeter around CropFarm (-14.2, 3.2)
       { x: -21.8, z: -1.5, variant: 'oak', height: 4.8 },
-      { x: -21.4, z: 7.8, variant: 'round', height: 4.2 },
+      { x: -21.4, z: 7.8, variant: 'amber', height: 4.3 },
       { x: -17.5, z: 12.6, variant: 'oak', height: 4.5 },
       { x: -13.5, z: 16.5, variant: 'pine', height: 4.6 },
       { x: -8.2, z: 14.5, variant: 'round', height: 4.0 },
-      { x: -8.8, z: 8.2, variant: 'sapling', height: 3.3 },
+      { x: -8.8, z: 8.2, variant: 'blossom', height: 3.6 },
       { x: -3.6, z: 17.2, variant: 'pine', height: 4.4 },
       { x: -1.8, z: 12.2, variant: 'round', height: 3.8 },
       // NW Sacred Grove framing RuneShrine (-13.0, -12.5)
       { x: -20.5, z: -8.5, variant: 'pine', height: 4.7 },
-      { x: -20.8, z: -14.2, variant: 'oak', height: 4.9 },
+      { x: -20.8, z: -14.2, variant: 'blossom', height: 4.6 },
       { x: -16.8, z: -18.2, variant: 'pine', height: 4.9 },
-      { x: -9.2, z: -18.5, variant: 'oak', height: 4.5 },
+      { x: -9.2, z: -18.5, variant: 'amber', height: 4.5 },
       { x: -6.8, z: -12.8, variant: 'round', height: 4.0 },
       { x: -10.5, z: -5.8, variant: 'sapling', height: 3.4 },
       { x: -17.0, z: -5.5, variant: 'oak', height: 4.4 },
@@ -1628,17 +1720,17 @@ export function IslandDenseFoliage({ ...props }) {
       { x: 3.8, z: -9.5, variant: 'sapling', height: 3.2 },
       // NE High Ridge framing LookoutTower (13.2, -13.0)
       { x: 9.8, z: -18.2, variant: 'pine', height: 4.8 },
-      { x: 15.8, z: -18.5, variant: 'oak', height: 4.5 },
+      { x: 15.8, z: -18.5, variant: 'amber', height: 4.5 },
       { x: 20.6, z: -13.5, variant: 'pine', height: 4.7 },
       { x: 21.5, z: -7.5, variant: 'oak', height: 4.5 },
       { x: 14.5, z: -6.2, variant: 'sapling', height: 3.3 },
       // East Orchard & Meadow around ChickenFarm (14.2, 2.8)
       { x: 21.5, z: -1.8, variant: 'round', height: 4.3 },
-      { x: 21.8, z: 4.2, variant: 'oak', height: 4.6 },
+      { x: 21.8, z: 4.2, variant: 'blossom', height: 4.5 },
       { x: 19.5, z: 9.8, variant: 'round', height: 4.1 },
       { x: 15.0, z: 12.8, variant: 'oak', height: 4.4 },
       { x: 10.8, z: 8.0, variant: 'sapling', height: 3.2 },
-      { x: 11.5, z: -2.2, variant: 'round', height: 3.9 },
+      { x: 11.5, z: -2.2, variant: 'amber', height: 4.0 },
       // Central & intermediate meadow groves
       { x: -5.5, z: -2.5, variant: 'round', height: 3.8 },
       { x: -4.2, z: 5.8, variant: 'oak', height: 4.2 },
@@ -1676,11 +1768,30 @@ export function IslandDenseFoliage({ ...props }) {
         x,
         y: getTerrainElevation(x, z).y - 0.02,
         z,
-        scale: 0.9 + rng() * 0.45,
+        scale: 1.05 + rng() * 0.45,
         rotY: rng() * Math.PI * 2,
         berries: idx % 5 !== 4,
         phase: idx * 0.61,
       }));
+
+    // Nestle extra underbrush bushes beside tree trunks so trees form cohesive groves
+    for (let i = 0; i < treeList.length; i += 2) {
+      const tr = treeList[i];
+      const ang = i * 1.9 + 0.6;
+      const bx = tr.x + Math.cos(ang) * 1.1;
+      const bz = tr.z + Math.sin(ang) * 1.1;
+      if (isZoneClear(bx, bz, 0.15)) {
+        bushList.push({
+          x: bx,
+          y: getTerrainElevation(bx, bz).y - 0.02,
+          z: bz,
+          scale: 0.92 + rng() * 0.36,
+          rotY: rng() * Math.PI * 2,
+          berries: i % 4 === 0,
+          phase: i * 0.43,
+        });
+      }
+    }
 
     // 3. ~26 radial arched ferns under trees, along NW shrine cliffs & stream banks
     const fernCandidates = [
@@ -1729,25 +1840,132 @@ export function IslandDenseFoliage({ ...props }) {
       typeof window !== 'undefined' &&
       (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 900);
 
-    // 5. Instanced curved grass tufts grounded across the 1.45x island
-    const grassTarget = isMobilePerf ? 1400 : 2600;
+    // 5. Lush clustered meadow grass tufts + root clumps
+    const grassTarget = isMobilePerf ? 1750 : 3200;
     const grassList = [];
-    let tries = 0;
-    while (grassList.length < grassTarget && tries < grassTarget * 10) {
-      tries++;
-      const x = -25.0 + rng() * 50.0;
-      const z = -22.2 + rng() * 44.4;
-      if (!isZoneClear(x, z, 0.05)) continue;
-      const ev = getTerrainElevation(x, z);
-      if (ev.y < -0.1) continue;
-      grassList.push({
-        x,
-        y: ev.y,
-        z,
-        scale: (isMobilePerf ? 0.92 : 0.78) + rng() * 0.68,
-        rotY: rng() * Math.PI * 2,
-      });
+    for (let t = 0; t < treeList.length; t++) {
+      const tr = treeList[t];
+      const clumpCount = isMobilePerf ? 4 : 7;
+      for (let c = 0; c < clumpCount; c++) {
+        const ang = (c / clumpCount) * Math.PI * 2 + rng() * 0.6;
+        const dist = 0.45 + rng() * 0.85;
+        const gx = tr.x + Math.cos(ang) * dist;
+        const gz = tr.z + Math.sin(ang) * dist;
+        const ev = getTerrainElevation(gx, gz);
+        if (ev.y < -0.1) continue;
+        grassList.push({
+          x: gx,
+          y: ev.y,
+          z: gz,
+          scale: 0.94 + rng() * 0.62,
+          rotY: rng() * Math.PI * 2,
+        });
+      }
     }
+    let tries = 0;
+    while (grassList.length < grassTarget && tries < grassTarget * 6) {
+      tries++;
+      const cx = -24.5 + rng() * 49.0;
+      const cz = -21.8 + rng() * 43.6;
+      if (!isZoneClear(cx, cz, 0.08)) continue;
+      const patchSize = isMobilePerf ? 2 : 3 + Math.floor(rng() * 2);
+      for (let p = 0; p < patchSize && grassList.length < grassTarget; p++) {
+        const x = cx + (rng() - 0.5) * 1.15;
+        const z = cz + (rng() - 0.5) * 1.15;
+        if (!isZoneClear(x, z, 0.04)) continue;
+        const ev = getTerrainElevation(x, z);
+        if (ev.y < -0.1) continue;
+        grassList.push({
+          x,
+          y: ev.y,
+          z,
+          scale: (isMobilePerf ? 0.92 : 0.8) + rng() * 0.68,
+          rotY: rng() * Math.PI * 2,
+        });
+      }
+    }
+
+    // 7. Cozy trail signposts, lantern posts, mossy fallen logs, and toadstool stumps
+    const signpostList = [
+      { x: -3.2, z: -1.8, rotY: 0.55 },
+      { x: 3.8, z: -3.4, rotY: -0.6 },
+      { x: -5.4, z: 3.0, rotY: 1.2 },
+      { x: 4.8, z: 7.4, rotY: -0.35 },
+    ]
+      .filter((p) => isZoneClear(p.x, p.z, 0.15))
+      .map((p) => ({ ...p, y: getTerrainElevation(p.x, p.z).y }));
+
+    const lanternList = [
+      { x: -2.6, z: 3.4 },
+      { x: 5.2, z: -1.4 },
+      { x: -6.8, z: -5.2 },
+      { x: 6.2, z: -7.8 },
+      { x: 2.2, z: 8.6 },
+    ]
+      .filter((p) => isZoneClear(p.x, p.z, 0.15))
+      .map((p, idx) => ({ ...p, y: getTerrainElevation(p.x, p.z).y, rotY: idx * 0.7 }));
+
+    const logList = [
+      [-7.4, 2.2, 0.4],
+      [-11.8, -8.8, -0.7],
+      [7.6, -4.6, 1.1],
+      [9.4, 6.4, -0.5],
+      [-4.8, 10.6, 0.2],
+    ]
+      .filter(([x, z]) => isZoneClear(x, z, 0.2))
+      .map(([x, z, rotY]) => ({ x, y: getTerrainElevation(x, z).y, z, rotY }));
+
+    const stumpList = [
+      [-6.2, -7.8],
+      [-15.2, 10.4],
+      [4.2, -12.6],
+      [14.8, -8.8],
+      [16.2, 8.6],
+      [-1.4, 14.2],
+    ]
+      .filter(([x, z]) => isZoneClear(x, z, 0.15))
+      .map(([x, z], idx) => ({ x, y: getTerrainElevation(x, z).y, z, rotY: idx * 1.1 }));
+
+    const benchList = [
+      { x: -1.8, z: 4.8, rotY: 0.35 },
+      { x: 5.4, z: 3.4, rotY: -1.1 },
+    ]
+      .filter((p) => isZoneClear(p.x, p.z, 0.15))
+      .map((p) => ({ ...p, y: getTerrainElevation(p.x, p.z).y }));
+
+    const crateList = [
+      { x: -9.8, z: 4.8, rotY: 0.3 },
+      { x: 9.8, z: 3.6, rotY: -0.4 },
+    ]
+      .filter((p) => isZoneClear(p.x, p.z, 0.15))
+      .map((p) => ({ ...p, y: getTerrainElevation(p.x, p.z).y }));
+
+    const flowerBedList = [
+      { x: -3.4, z: 2.2, rotY: 0.2 },
+      { x: 2.6, z: -2.4, rotY: -0.5 },
+      { x: -6.4, z: -1.2, rotY: 0.8 },
+      { x: 6.4, z: 5.2, rotY: 0.4 },
+      { x: -2.2, z: -6.8, rotY: -0.2 },
+    ]
+      .filter((p) => isZoneClear(p.x, p.z, 0.12))
+      .map((p) => ({ ...p, y: getTerrainElevation(p.x, p.z).y }));
+
+    const cairnList = [
+      { x: 1.4, z: -10.8 },
+      { x: -8.6, z: -9.2 },
+      { x: 8.8, z: -9.6 },
+    ]
+      .filter((p) => isZoneClear(p.x, p.z, 0.15))
+      .map((p, idx) => ({ ...p, y: getTerrainElevation(p.x, p.z).y, rotY: idx * 0.9 }));
+
+    const reedList = [
+      [8.2, -5.6],
+      [7.4, -3.2],
+      [6.4, -0.6],
+      [5.2, 2.2],
+      [3.8, 5.2],
+      [2.6, 8.2],
+    ].map(([x, z], idx) => ({ x, y: getTerrainElevation(x, z).y - 0.04, z, rotY: idx * 0.7 }));
 
     // 6. Instanced 3D wildflowers clustered naturally in sunny meadow pockets
     const flowerTarget = isMobilePerf ? 380 : 720;
@@ -1786,15 +2004,87 @@ export function IslandDenseFoliage({ ...props }) {
       });
     }
 
-    return {
-      trees: treeList,
-      bushes: bushList,
-      ferns: fernList,
-      rocks: rockList,
-      grassInstances: grassList,
-      flowerInstances: flowerList,
-    };
-  }, []);
+  _denseFoliageCache = {
+    trees: treeList,
+    bushes: bushList,
+    ferns: fernList,
+    rocks: rockList,
+    signposts: signpostList,
+    lanterns: lanternList,
+    logs: logList,
+    stumps: stumpList,
+    benches: benchList,
+    crates: crateList,
+    flowerBeds: flowerBedList,
+    cairns: cairnList,
+    reeds: reedList,
+    grassInstances: grassList,
+    flowerInstances: flowerList,
+  };
+  return _denseFoliageCache;
+}
+
+let _denseCollidersCache = null;
+export function getDenseFoliageColliders() {
+  if (_denseCollidersCache) return _denseCollidersCache;
+  const layout = getDenseFoliageLayout();
+  const cols = [];
+  for (let i = 0; i < layout.trees.length; i++) {
+    const t = layout.trees[i];
+    cols.push({ x: t.x, y: t.y, z: t.z, r: 0.32 * (t.height / 4.3), h: t.height * 0.85 });
+  }
+  for (let i = 0; i < layout.bushes.length; i++) {
+    const b = layout.bushes[i];
+    cols.push({ x: b.x, y: b.y, z: b.z, r: 0.42 * b.scale, h: 0.68 * b.scale });
+  }
+  for (let i = 0; i < layout.rocks.length; i++) {
+    const rk = layout.rocks[i];
+    cols.push({ x: rk.x, y: rk.y, z: rk.z, r: 0.56 * rk.scale, h: 0.64 * rk.scale });
+  }
+  for (let i = 0; i < layout.logs.length; i++) {
+    const lg = layout.logs[i];
+    cols.push({ x: lg.x, y: lg.y, z: lg.z, r: 0.48, h: 0.45 });
+  }
+  for (let i = 0; i < layout.stumps.length; i++) {
+    const st = layout.stumps[i];
+    cols.push({ x: st.x, y: st.y, z: st.z, r: 0.32, h: 0.45 });
+  }
+  for (let i = 0; i < layout.benches.length; i++) {
+    const bn = layout.benches[i];
+    cols.push({ x: bn.x, y: bn.y, z: bn.z, r: 0.48, h: 0.72 });
+  }
+  for (let i = 0; i < layout.crates.length; i++) {
+    const cr = layout.crates[i];
+    cols.push({ x: cr.x, y: cr.y, z: cr.z, r: 0.46, h: 0.6 });
+  }
+  for (let i = 0; i < layout.cairns.length; i++) {
+    const cn = layout.cairns[i];
+    cols.push({ x: cn.x, y: cn.y, z: cn.z, r: 0.32, h: 0.65 });
+  }
+  _denseCollidersCache = cols;
+  return cols;
+}
+
+export function IslandDenseFoliage({ ...props }) {
+  const { timeOfDay } = useWorld();
+  const isTwilight = timeOfDay === 'twilight';
+  const {
+    trees,
+    bushes,
+    ferns,
+    rocks,
+    signposts,
+    lanterns,
+    logs,
+    stumps,
+    benches,
+    crates,
+    flowerBeds,
+    cairns,
+    reeds,
+    grassInstances,
+    flowerInstances,
+  } = useMemo(() => getDenseFoliageLayout(), []);
 
   return (
     <group {...props}>
@@ -1840,8 +2130,436 @@ export function IslandDenseFoliage({ ...props }) {
         />
       ))}
 
+      {signposts.map((s, idx) => (
+        <WoodenSignpost key={`sp-${idx}`} position={[s.x, s.y, s.z]} rotation={[0, s.rotY, 0]} />
+      ))}
+
+      {lanterns.map((l, idx) => (
+        <TrailLanternPost
+          key={`lp-${idx}`}
+          position={[l.x, l.y, l.z]}
+          rotation={[0, l.rotY, 0]}
+          lit={isTwilight}
+        />
+      ))}
+
+      {logs.map((lg, idx) => (
+        <MossyLogWithMushrooms key={`lg-${idx}`} position={[lg.x, lg.y, lg.z]} rotation={[0, lg.rotY, 0]} />
+      ))}
+
+      {stumps.map((st, idx) => (
+        <TreeStumpWithToadstools key={`st-${idx}`} position={[st.x, st.y, st.z]} rotation={[0, st.rotY, 0]} />
+      ))}
+
+      {benches.map((bn, idx) => (
+        <WoodenBench key={`bn-${idx}`} position={[bn.x, bn.y, bn.z]} rotation={[0, bn.rotY, 0]} />
+      ))}
+
+      {crates.map((cr, idx) => (
+        <BarrelCrateCluster key={`cr-${idx}`} position={[cr.x, cr.y, cr.z]} rotation={[0, cr.rotY, 0]} />
+      ))}
+
+      {flowerBeds.map((fb, idx) => (
+        <PathsideFlowerBed key={`fb-${idx}`} position={[fb.x, fb.y, fb.z]} rotation={[0, fb.rotY, 0]} />
+      ))}
+
+      {cairns.map((cn, idx) => (
+        <StoneCairn key={`cn-${idx}`} position={[cn.x, cn.y, cn.z]} rotation={[0, cn.rotY, 0]} />
+      ))}
+
+      {reeds.map((rd, idx) => (
+        <StreamBankReeds key={`rd-${idx}`} position={[rd.x, rd.y, rd.z]} rotation={[0, rd.rotY, 0]} />
+      ))}
+
       <SwayingGrassPatch instances={grassInstances} seed={11} />
       <WildflowerCluster instances={flowerInstances} seed={29} />
+      <MeadowButterflies flowerInstances={flowerInstances} />
+      <DriftingPetals />
     </group>
+  );
+}
+
+function WoodenBench({ position = [0, 0, 0], rotation = [0, 0, 0] }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, 0.34, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.05, 0.08, 0.38]} />
+        <meshStandardMaterial color="#A87446" roughness={0.78} />
+      </mesh>
+      <mesh position={[0, 0.62, -0.15]} rotation={[-0.14, 0, 0]} castShadow>
+        <boxGeometry args={[1.05, 0.32, 0.07]} />
+        <meshStandardMaterial color="#9A663B" roughness={0.8} />
+      </mesh>
+      {[-0.4, 0.4].map((lx, i) => (
+        <mesh key={i} position={[lx, 0.17, 0]} castShadow>
+          <boxGeometry args={[0.1, 0.34, 0.32]} />
+          <meshStandardMaterial color="#6D482B" roughness={0.86} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function BarrelCrateCluster({ position = [0, 0, 0], rotation = [0, 0, 0] }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[-0.24, 0.28, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.24, 0.22, 0.56, 10]} />
+        <meshStandardMaterial color="#966238" roughness={0.82} />
+      </mesh>
+      <mesh position={[-0.24, 0.4, 0]}>
+        <cylinderGeometry args={[0.245, 0.245, 0.05, 10]} />
+        <meshStandardMaterial color="#4A5258" roughness={0.55} metalness={0.35} />
+      </mesh>
+      <mesh position={[0.24, 0.2, 0.12]} rotation={[0, 0.25, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.42, 0.4, 0.42]} />
+        <meshStandardMaterial color="#B57E4C" roughness={0.8} />
+      </mesh>
+      <mesh position={[0.04, 0.14, -0.24]} castShadow>
+        <sphereGeometry args={[0.16, 8, 6]} />
+        <meshStandardMaterial color="#E6882E" roughness={0.72} />
+      </mesh>
+    </group>
+  );
+}
+
+function PathsideFlowerBed({ position = [0, 0, 0], rotation = [0, 0, 0] }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, 0.08, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.18, 0.16, 0.58]} />
+        <meshStandardMaterial color="#8A5C38" roughness={0.84} />
+      </mesh>
+      <mesh position={[0, 0.14, 0]} receiveShadow>
+        <boxGeometry args={[1.04, 0.08, 0.44]} />
+        <meshStandardMaterial color="#59402B" roughness={0.92} />
+      </mesh>
+      {[
+        [-0.36, 0.22, 0.06, '#FF8AA8'],
+        [-0.14, 0.24, -0.08, '#FFE36E'],
+        [0.12, 0.23, 0.07, '#A7D8FF'],
+        [0.36, 0.22, -0.04, '#FFA464'],
+      ].map(([fx, fy, fz, col], i) => (
+        <group key={i} position={[fx, fy, fz]}>
+          <mesh position={[0, -0.02, 0]}>
+            <sphereGeometry args={[0.11, 7, 5]} />
+            <meshStandardMaterial color="#5CA83E" roughness={0.84} />
+          </mesh>
+          <mesh position={[0, 0.06, 0]} castShadow>
+            <dodecahedronGeometry args={[0.08, 0]} />
+            <meshStandardMaterial color={col} roughness={0.68} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function StoneCairn({ position = [0, 0, 0], rotation = [0, 0, 0] }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, 0.12, 0]} scale={[1.2, 0.72, 1.0]} castShadow receiveShadow>
+        <dodecahedronGeometry args={[0.24, 0]} />
+        <meshStandardMaterial color="#8B948D" roughness={0.88} flatShading />
+      </mesh>
+      <mesh position={[0.02, 0.34, -0.01]} scale={[1.0, 0.75, 0.92]} castShadow receiveShadow>
+        <dodecahedronGeometry args={[0.17, 0]} />
+        <meshStandardMaterial color="#9DA69F" roughness={0.86} flatShading />
+      </mesh>
+      <mesh position={[-0.01, 0.5, 0.01]} scale={[0.9, 0.78, 0.88]} castShadow>
+        <dodecahedronGeometry args={[0.11, 0]} />
+        <meshStandardMaterial color="#AEB6AF" roughness={0.84} flatShading />
+      </mesh>
+    </group>
+  );
+}
+
+function StreamBankReeds({ position = [0, 0, 0], rotation = [0, 0, 0] }) {
+  return (
+    <group position={position} rotation={rotation}>
+      {[
+        [-0.08, 0.32, 0.04, 0.08],
+        [0.06, 0.38, -0.04, -0.1],
+        [0.0, 0.28, 0.09, 0.05],
+      ].map(([rx, rh, rz, tilt], i) => (
+        <group key={i} position={[rx, 0, rz]} rotation={[tilt, i * 1.1, tilt * 0.6]}>
+          <mesh position={[0, rh * 0.5, 0]}>
+            <cylinderGeometry args={[0.014, 0.02, rh, 5]} />
+            <meshStandardMaterial color="#5A9638" roughness={0.82} />
+          </mesh>
+          {i < 2 && (
+            <mesh position={[0, rh * 0.88, 0]}>
+              <capsuleGeometry args={[0.026, 0.09, 4, 6]} />
+              <meshStandardMaterial color="#6D4428" roughness={0.88} />
+            </mesh>
+          )}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function WoodenSignpost({ position = [0, 0, 0], rotation = [0, 0, 0] }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, 0.56, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.055, 0.07, 1.12, 7]} />
+        <meshStandardMaterial color="#7C5130" roughness={0.86} />
+      </mesh>
+      <mesh position={[0.14, 0.94, 0.03]} rotation={[0, 0, -0.05]} castShadow>
+        <boxGeometry args={[0.52, 0.16, 0.05]} />
+        <meshStandardMaterial color="#A87446" roughness={0.78} />
+      </mesh>
+      <mesh position={[-0.12, 0.72, -0.03]} rotation={[0, 0.2, 0.04]} castShadow>
+        <boxGeometry args={[0.46, 0.15, 0.05]} />
+        <meshStandardMaterial color="#96633B" roughness={0.78} />
+      </mesh>
+    </group>
+  );
+}
+
+function TrailLanternPost({ position = [0, 0, 0], rotation = [0, 0, 0], lit = false }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, 0.65, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.05, 0.068, 1.3, 7]} />
+        <meshStandardMaterial color="#6D482B" roughness={0.86} />
+      </mesh>
+      <mesh position={[0.16, 1.24, 0]} castShadow>
+        <boxGeometry args={[0.38, 0.05, 0.06]} />
+        <meshStandardMaterial color="#6D482B" roughness={0.86} />
+      </mesh>
+      <mesh position={[0.3, 1.06, 0]} castShadow>
+        <boxGeometry args={[0.16, 0.22, 0.16]} />
+        <meshStandardMaterial
+          color={lit ? '#FFE18C' : '#E8D8B0'}
+          emissive={lit ? '#FFB347' : '#000000'}
+          emissiveIntensity={lit ? 1.4 : 0}
+          roughness={0.4}
+        />
+      </mesh>
+      <mesh position={[0.3, 1.2, 0]} castShadow>
+        <coneGeometry args={[0.14, 0.1, 4]} />
+        <meshStandardMaterial color="#3A4248" roughness={0.7} metalness={0.25} />
+      </mesh>
+    </group>
+  );
+}
+
+function MossyLogWithMushrooms({ position = [0, 0, 0], rotation = [0, 0, 0] }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, 0.14, 0]} rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.16, 0.19, 1.35, 8]} />
+        <meshStandardMaterial color="#6B4A2E" roughness={0.9} />
+      </mesh>
+      <mesh position={[-0.18, 0.28, 0.05]} castShadow>
+        <sphereGeometry args={[0.14, 7, 5]} />
+        <meshStandardMaterial color="#589B3C" roughness={0.88} />
+      </mesh>
+      <mesh position={[0.24, 0.27, -0.04]} castShadow>
+        <sphereGeometry args={[0.12, 7, 5]} />
+        <meshStandardMaterial color="#67AC46" roughness={0.88} />
+      </mesh>
+      {[
+        [0.12, 0.31, 0.06, 0.06],
+        [0.2, 0.29, 0.11, 0.045],
+        [-0.3, 0.28, -0.06, 0.05],
+      ].map(([mx, my, mz, mr], i) => (
+        <group key={i} position={[mx, my, mz]}>
+          <mesh position={[0, 0.03, 0]}>
+            <cylinderGeometry args={[mr * 0.35, mr * 0.45, 0.07, 6]} />
+            <meshStandardMaterial color="#F5ECD8" roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.07, 0]}>
+            <sphereGeometry args={[mr, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+            <meshStandardMaterial color="#E55342" roughness={0.68} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function TreeStumpWithToadstools({ position = [0, 0, 0], rotation = [0, 0, 0] }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.22, 0.3, 0.34, 8]} />
+        <meshStandardMaterial color="#734E31" roughness={0.88} />
+      </mesh>
+      <mesh position={[0, 0.332, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.21, 8]} />
+        <meshStandardMaterial color="#CFA674" roughness={0.82} />
+      </mesh>
+      <group position={[0.24, 0.02, 0.14]}>
+        <mesh position={[0, 0.045, 0]}>
+          <cylinderGeometry args={[0.022, 0.03, 0.09, 6]} />
+          <meshStandardMaterial color="#F7EEDB" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 0.095, 0]}>
+          <sphereGeometry args={[0.065, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+          <meshStandardMaterial color="#E55342" roughness={0.68} />
+        </mesh>
+      </group>
+      <group position={[0.16, 0.02, 0.23]}>
+        <mesh position={[0, 0.03, 0]}>
+          <cylinderGeometry args={[0.016, 0.022, 0.06, 6]} />
+          <meshStandardMaterial color="#F7EEDB" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 0.065, 0]}>
+          <sphereGeometry args={[0.045, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+          <meshStandardMaterial color="#F3C15A" roughness={0.68} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+const _microDummy = new THREE.Object3D();
+const _microColor = new THREE.Color();
+const BUTTERFLY_PALETTE = ['#FFF28C', '#FFB8D2', '#A8EEFF', '#FFD088', '#F8FAFC'];
+const PETAL_PALETTE = ['#FFE680', '#FFF6CC', '#FFD1DC', '#FFE8A3'];
+
+function MeadowButterflies({ flowerInstances }) {
+  const leftWingRef = useRef();
+  const rightWingRef = useRef();
+
+  const butterflies = useMemo(() => {
+    const rng = createRng(707);
+    const list = [];
+    const pool = flowerInstances && flowerInstances.length ? flowerInstances : [{ x: 0, y: 0, z: 0 }];
+    for (let i = 0; i < 14; i++) {
+      const anchor = pool[Math.floor(rng() * pool.length)];
+      list.push({
+        cx: anchor.x + (rng() - 0.5) * 1.5,
+        cy: anchor.y + 0.45 + rng() * 0.55,
+        cz: anchor.z + (rng() - 0.5) * 1.5,
+        radius: 0.45 + rng() * 0.85,
+        speed: 0.65 + rng() * 0.7,
+        flapSpeed: 9.5 + rng() * 5.0,
+        phase: rng() * Math.PI * 2,
+        scale: 0.08 + rng() * 0.04,
+        color: BUTTERFLY_PALETTE[i % BUTTERFLY_PALETTE.length],
+      });
+    }
+    return list;
+  }, [flowerInstances]);
+
+  useLayoutEffect(() => {
+    const lw = leftWingRef.current;
+    const rw = rightWingRef.current;
+    if (!lw || !rw) return;
+    butterflies.forEach((b, i) => {
+      _microColor.set(b.color);
+      lw.setColorAt(i, _microColor);
+      rw.setColorAt(i, _microColor);
+    });
+    if (lw.instanceColor) lw.instanceColor.needsUpdate = true;
+    if (rw.instanceColor) rw.instanceColor.needsUpdate = true;
+  }, [butterflies]);
+
+  useFrame(({ clock }) => {
+    const lw = leftWingRef.current;
+    const rw = rightWingRef.current;
+    if (!lw || !rw) return;
+    const t = clock.getElapsedTime();
+    for (let i = 0; i < butterflies.length; i++) {
+      const b = butterflies[i];
+      const ang = t * b.speed + b.phase;
+      const x = b.cx + Math.cos(ang) * b.radius;
+      const z = b.cz + Math.sin(ang * 1.3) * b.radius * 0.8;
+      const y = b.cy + Math.sin(t * 2.4 + b.phase) * 0.16;
+      const heading = Math.atan2(
+        Math.cos(ang * 1.3) * b.radius * 0.8 * 1.3,
+        -Math.sin(ang) * b.radius
+      );
+      const flap = Math.sin(t * b.flapSpeed + b.phase) * 0.88;
+
+      _microDummy.position.set(x, y, z);
+      _microDummy.rotation.set(0.18, heading, flap);
+      _microDummy.scale.set(b.scale, b.scale * 0.7, b.scale * 1.3);
+      _microDummy.updateMatrix();
+      lw.setMatrixAt(i, _microDummy.matrix);
+
+      _microDummy.rotation.set(0.18, heading, -flap);
+      _microDummy.scale.set(-b.scale, b.scale * 0.7, b.scale * 1.3);
+      _microDummy.updateMatrix();
+      rw.setMatrixAt(i, _microDummy.matrix);
+    }
+    lw.instanceMatrix.needsUpdate = true;
+    rw.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <group>
+      <instancedMesh ref={leftWingRef} args={[null, null, butterflies.length]}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial side={THREE.DoubleSide} transparent opacity={0.92} />
+      </instancedMesh>
+      <instancedMesh ref={rightWingRef} args={[null, null, butterflies.length]}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial side={THREE.DoubleSide} transparent opacity={0.92} />
+      </instancedMesh>
+    </group>
+  );
+}
+
+function DriftingPetals() {
+  const meshRef = useRef();
+  const petals = useMemo(() => {
+    const rng = createRng(919);
+    const list = [];
+    for (let i = 0; i < 36; i++) {
+      const r = 3 + rng() * 19;
+      const a = rng() * Math.PI * 2;
+      list.push({
+        baseX: Math.cos(a) * r,
+        baseZ: Math.sin(a) * r,
+        baseY: 1.2 + rng() * 5.2,
+        driftSpeed: 0.28 + rng() * 0.35,
+        fallSpeed: 0.22 + rng() * 0.25,
+        phase: rng() * Math.PI * 2,
+        scale: 0.055 + rng() * 0.045,
+        color: PETAL_PALETTE[i % PETAL_PALETTE.length],
+      });
+    }
+    return list;
+  }, []);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    petals.forEach((p, i) => {
+      _microColor.set(p.color);
+      mesh.setColorAt(i, _microColor);
+    });
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [petals]);
+
+  useFrame(({ clock }) => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const t = clock.getElapsedTime();
+    for (let i = 0; i < petals.length; i++) {
+      const p = petals[i];
+      const cycle = ((t * p.fallSpeed + p.phase) % 5.5) / 5.5;
+      const y = p.baseY * (1 - cycle * 0.72) + 0.35;
+      const x = p.baseX + Math.sin(t * p.driftSpeed + p.phase) * 1.4 + cycle * 1.2;
+      const z = p.baseZ + Math.cos(t * p.driftSpeed * 0.8 + p.phase) * 1.1;
+      _microDummy.position.set(x, y, z);
+      _microDummy.rotation.set(t * 1.4 + p.phase, t * 0.9 + p.phase, t * 1.1);
+      _microDummy.scale.set(p.scale, p.scale * 0.65, p.scale);
+      _microDummy.updateMatrix();
+      mesh.setMatrixAt(i, _microDummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh ref={meshRef} args={[null, null, petals.length]}>
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial side={THREE.DoubleSide} transparent opacity={0.82} depthWrite={false} />
+    </instancedMesh>
   );
 }

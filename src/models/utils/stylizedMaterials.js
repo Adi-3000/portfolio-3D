@@ -78,44 +78,70 @@ export function getToonGradient(steps = 4) {
 // 2. Painterly Grass & Foliage Leaf Textures
 // ---------------------------------------------------------------------------
 export function getPainterlyGrassTexture(repeat = 6) {
-  const key = `grass:${repeat}`
+  const key = `grass:${repeat}:v2`
   return cachedTexture(key, () => {
-    const { canvas, ctx, size } = makeCanvas(256)
+    const { canvas, ctx, size } = makeCanvas(512)
     const rng = seededRng(101)
 
-    ctx.fillStyle = '#75BE48'
+    ctx.fillStyle = '#73BC47'
     ctx.fillRect(0, 0, size, size)
 
-    const tones = ['#89D058', '#68B23F', '#95DC64', '#5CA438', '#7BC44B']
-    for (let i = 0; i < 420; i++) {
+    // Soft macro meadow blotches (wrapped seamlessly across edges)
+    const tones = ['#89D058', '#68B23F', '#96DD65', '#5AA337', '#7BC44B', '#84C94E']
+    for (let i = 0; i < 680; i++) {
       const x = rng() * size
       const y = rng() * size
-      const rx = 6 + rng() * 18
-      const ry = 4 + rng() * 12
+      const rx = 10 + rng() * 34
+      const ry = 7 + rng() * 22
+      const rot = rng() * Math.PI
       ctx.fillStyle = tones[Math.floor(rng() * tones.length)]
-      ctx.globalAlpha = 0.28 + rng() * 0.35
-      ctx.beginPath()
-      ctx.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.globalAlpha = 0.24 + rng() * 0.3
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          if (x + ox + rx < 0 || x + ox - rx > size || y + oy + ry < 0 || y + oy - ry > size) continue
+          ctx.beginPath()
+          ctx.ellipse(x + ox, y + oy, rx, ry, rot, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
     }
 
-    for (let i = 0; i < 650; i++) {
+    // Crisp painterly grass blade strokes
+    for (let i = 0; i < 1600; i++) {
       const x = rng() * size
       const y = rng() * size
-      const h = 4 + rng() * 8
-      ctx.strokeStyle = rng() > 0.45 ? '#A2E36E' : '#4E9132'
-      ctx.globalAlpha = 0.32 + rng() * 0.36
-      ctx.lineWidth = 1 + rng() * 1.4
+      const h = 7 + rng() * 14
+      const dx = (rng() - 0.5) * 6
+      ctx.strokeStyle = rng() > 0.44 ? '#A4E670' : '#4C8F30'
+      ctx.globalAlpha = 0.28 + rng() * 0.34
+      ctx.lineWidth = 1.2 + rng() * 1.8
       ctx.beginPath()
       ctx.moveTo(x, y)
-      ctx.lineTo(x + (rng() - 0.5) * 4, y - h)
+      ctx.lineTo(x + dx, y - h)
       ctx.stroke()
     }
 
-    for (let i = 0; i < 60; i++) {
-      ctx.fillStyle = rng() > 0.35 ? '#A88255' : '#F8E686'
+    // Subtle 3-leaf clover clusters & warm wildflower/pebble flecks
+    for (let i = 0; i < 85; i++) {
+      const cx = rng() * size
+      const cy = rng() * size
+      const r = 2.4 + rng() * 2.2
+      ctx.fillStyle = rng() > 0.4 ? '#9BE268' : '#589E39'
+      ctx.globalAlpha = 0.36
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + rng() * 0.4
+        ctx.beginPath()
+        ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, r * 0.72, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+
+    for (let i = 0; i < 140; i++) {
+      ctx.fillStyle = rng() > 0.35 ? '#A68054' : '#F8E686'
       ctx.globalAlpha = 0.24
-      ctx.fillRect(rng() * size, rng() * size, 2.2, 2.2)
+      ctx.beginPath()
+      ctx.arc(rng() * size, rng() * size, 1.4 + rng() * 1.4, 0, Math.PI * 2)
+      ctx.fill()
     }
     ctx.globalAlpha = 1
 
@@ -124,52 +150,106 @@ export function getPainterlyGrassTexture(repeat = 6) {
 }
 
 export function getPainterlyGrassBump(repeat = 6) {
-  const key = `grassBump:${repeat}`
+  const key = `grassBump:${repeat}:v2`
   return cachedTexture(key, () => {
-    const { canvas, ctx, size } = makeCanvas(256)
+    const { canvas, ctx, size } = makeCanvas(512)
     const rng = seededRng(102)
     ctx.fillStyle = '#808080'
     ctx.fillRect(0, 0, size, size)
-    for (let i = 0; i < 700; i++) {
-      const v = Math.floor(95 + rng() * 130)
+    for (let i = 0; i < 1800; i++) {
+      const v = Math.floor(88 + rng() * 140)
       ctx.strokeStyle = `rgb(${v},${v},${v})`
-      ctx.lineWidth = 1.5
+      ctx.lineWidth = 1.6
       const x = rng() * size
       const y = rng() * size
       ctx.beginPath()
       ctx.moveTo(x, y)
-      ctx.lineTo(x + (rng() - 0.5) * 3, y - 4 - rng() * 6)
+      ctx.lineTo(x + (rng() - 0.5) * 5, y - 6 - rng() * 10)
       ctx.stroke()
     }
     return finalizeTexture(canvas, { repeatX: repeat, repeatY: repeat, srgb: false })
   })
 }
 
+function drawPointedLeaf(ctx, x, y, len, wid, ang) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(ang)
+  ctx.beginPath()
+  ctx.moveTo(-len * 0.5, 0)
+  ctx.quadraticCurveTo(0, -wid, len * 0.5, 0)
+  ctx.quadraticCurveTo(0, wid, -len * 0.5, 0)
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
+}
+
 export function getFoliageLeafTexture(baseHex = '#62AF44') {
-  const key = `leaf:${baseHex}`
+  const key = `leaf:${baseHex}:v2`
   return cachedTexture(key, () => {
-    const { canvas, ctx, size } = makeCanvas(256)
+    const { canvas, ctx, size } = makeCanvas(512)
     const rng = seededRng(203)
     const base = new THREE.Color(baseHex)
-    const light = base.clone().offsetHSL(0.02, 0.05, 0.14)
-    const dark = base.clone().offsetHSL(-0.02, 0.04, -0.1)
+    const light = base.clone().offsetHSL(0.025, 0.06, 0.16)
+    const deep = base.clone().offsetHSL(-0.02, 0.05, -0.14)
+    const mid = base.clone()
 
-    ctx.fillStyle = `#${base.getHexString()}`
+    ctx.fillStyle = `#${deep.getHexString()}`
     ctx.fillRect(0, 0, size, size)
 
-    const palette = [`#${light.getHexString()}`, `#${base.getHexString()}`, `#${dark.getHexString()}`]
-    for (let i = 0; i < 360; i++) {
+    const palette = [
+      `#${deep.getHexString()}`,
+      `#${mid.getHexString()}`,
+      `#${mid.getHexString()}`,
+      `#${light.getHexString()}`,
+    ]
+
+    // Layered pointed leaf-cluster dabs wrapped seamlessly
+    for (let i = 0; i < 620; i++) {
       const x = rng() * size
       const y = rng() * size
-      const r = 6 + rng() * 14
+      const len = 18 + rng() * 26
+      const wid = len * (0.42 + rng() * 0.18)
+      const ang = rng() * Math.PI * 2
       ctx.fillStyle = palette[Math.floor(rng() * palette.length)]
-      ctx.globalAlpha = 0.55 + rng() * 0.35
-      ctx.beginPath()
-      ctx.ellipse(x, y, r, r * 0.68, rng() * Math.PI, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.globalAlpha = 0.62 + rng() * 0.34
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          if (x + ox + len < 0 || x + ox - len > size || y + oy + len < 0 || y + oy - len > size) continue
+          drawPointedLeaf(ctx, x + ox, y + oy, len, wid, ang)
+        }
+      }
+    }
+
+    // Crisp sunlit leaf-tip highlights
+    ctx.fillStyle = `#${light.clone().offsetHSL(0.02, 0.05, 0.1).getHexString()}`
+    for (let i = 0; i < 160; i++) {
+      const x = rng() * size
+      const y = rng() * size
+      const len = 10 + rng() * 14
+      ctx.globalAlpha = 0.35 + rng() * 0.25
+      drawPointedLeaf(ctx, x, y, len, len * 0.38, rng() * Math.PI * 2)
     }
     ctx.globalAlpha = 1
     return finalizeTexture(canvas, { repeatX: 2, repeatY: 2, srgb: true })
+  })
+}
+
+export function getFoliageLeafBump(repeat = 2) {
+  const key = `leafBump:${repeat}`
+  return cachedTexture(key, () => {
+    const { canvas, ctx, size } = makeCanvas(256)
+    const rng = seededRng(204)
+    ctx.fillStyle = '#686868'
+    ctx.fillRect(0, 0, size, size)
+    for (let i = 0; i < 420; i++) {
+      const v = Math.floor(110 + rng() * 135)
+      ctx.fillStyle = `rgb(${v},${v},${v})`
+      ctx.globalAlpha = 0.55
+      drawPointedLeaf(ctx, rng() * size, rng() * size, 10 + rng() * 14, 5 + rng() * 6, rng() * Math.PI * 2)
+    }
+    ctx.globalAlpha = 1
+    return finalizeTexture(canvas, { repeatX: repeat, repeatY: repeat, srgb: false })
   })
 }
 

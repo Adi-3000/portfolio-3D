@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { Chicken } from '../characters/CompanionsAndFauna.jsx'
 import { useWorld } from '../../context/WorldContext.jsx'
+import { playEggCollect, playFeedScatter } from '../../utils/soundEffects.js'
 import {
   createPainterlyToonMaterial,
   getPainterlyGrassTexture,
@@ -765,6 +766,7 @@ export function ChickenFarmZone({
       )
       setCollectedEggs((prev) => prev + 1)
       onCollectEgg?.(chickenId)
+      playEggCollect()
       window.dispatchEvent(new CustomEvent('egg-collected', { detail: { chickenId } }))
 
       if (hopResetTimeoutsRef.current[chickenId]) {
@@ -824,6 +826,7 @@ export function ChickenFarmZone({
         last.x = x
         last.z = z
         last.set = true
+        playFeedScatter()
         setFeedScatter({ x, z })
         onFeed?.()
       }

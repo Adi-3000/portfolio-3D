@@ -4,6 +4,7 @@ import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { useWorld } from '../context/WorldContext.jsx'
 import { PUPPY_WORLD_POS } from '../models/characters/CompanionsAndFauna.jsx'
+import { playPuppyPet } from '../utils/soundEffects.js'
 
 /**
  * Landmark definitions matching the island coordinate contract.
@@ -227,6 +228,7 @@ export function WorldInteractions({ onPettingChange }) {
           1.35
         )
         incrementPets()
+        playPuppyPet()
         break
       }
       case 'campfire': {

@@ -2,6 +2,8 @@ import React, { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { BirdFlock } from '../characters/CompanionsAndFauna.jsx'
+import { useWorld } from '../../context/WorldContext.jsx'
+import { createSolarSample, sampleSolarCycle } from '../../utils/solarCycle.js'
 import {
   createPainterlyToonMaterial,
   getPainterlyGrassTexture,
@@ -718,36 +720,36 @@ function SeaOfFluffyClouds({ puffGeo, cloudMat }) {
         const rx = (i === 0 ? 2.2 : 1.35 + rng() * 0.9) * scale
         const ry = (i === 0 ? 1.25 : 0.82 + rng() * 0.48) * scale
         const rz = (i === 0 ? 1.85 : 1.2 + rng() * 0.8) * scale
-        // Keep rotating cloud sea strictly below y = -10.0 wherever it passes near the South Cove tank (r <= 31.5)
-        if (Math.hypot(px, pz) - Math.max(rx, rz) < 31.5) {
-          py = Math.min(py, -10.35 - ry)
+        // Keep rotating cloud sea strictly below y = -14.2 wherever it passes near the deeper South Cove tank (r <= 32.5)
+        if (Math.hypot(px, pz) - Math.max(rx, rz) < 32.5) {
+          py = Math.min(py, -14.2 - ry)
         }
         const tint = rng() > 0.5 ? '#FFFFFF' : '#FDF5EC'
         target.push({ px, py, pz, rx, ry, rz, ryRot: rng() * Math.PI, tint })
       }
     }
 
-    // Inner & mid-sea cloud ring (radius 26..48, y = -13.5..-9.5)
-    const innerCount = 30
+    // Inner & mid-sea cloud ring (radius 25..48, y = -13.5..-9.5)
+    const innerCount = 42
     for (let c = 0; c < innerCount; c++) {
       const theta = (c / innerCount) * Math.PI * 2 + (rng() - 0.5) * 0.16
-      const r = 26 + rng() * 22
+      const r = 25 + rng() * 23
       const cx = Math.cos(theta) * r
       const cz = Math.sin(theta) * r
       const cy = -9.5 - rng() * 4.0
-      const scale = 2.0 + rng() * 1.5
+      const scale = 2.4 + rng() * 1.7
       pushCluster(inner, cx, cy, cz, scale, 6)
     }
 
-    // Deep outer cloud sea ring (radius 46..75, y = -16.0..-11.0)
-    const outerCount = 36
+    // Deep outer cloud sea ring (radius 44..75, y = -16.0..-10.8)
+    const outerCount = 48
     for (let c = 0; c < outerCount; c++) {
       const theta = (c / outerCount) * Math.PI * 2 + (rng() - 0.5) * 0.14
-      const r = 46 + rng() * 29
+      const r = 44 + rng() * 31
       const cx = Math.cos(theta) * r
       const cz = Math.sin(theta) * r
-      const cy = -11.0 - rng() * 5.0
-      const scale = 2.6 + rng() * 2.1
+      const cy = -10.8 - rng() * 5.2
+      const scale = 2.9 + rng() * 2.2
       pushCluster(outer, cx, cy, cz, scale, 6)
     }
 
@@ -1070,13 +1072,42 @@ function VolumetricSunRays({ intensity = 0.28 }) {
 // ---------------------------------------------------------------------------
 // 8. Main Exported Component: SkyAndFloatingIslands
 // ---------------------------------------------------------------------------
+const _skySolarSample = createSolarSample()
+
 export function SkyAndFloatingIslands({
   sunRayIntensity = 0.28,
   showClouds = true,
   showFloatingIslands = true,
   showBirds = true,
+  timeOfDay = 'day',
   ...props
 }) {
+  const { solarPhaseRef } = useWorld()
+  const skyTargets = useMemo(
+    () => ({
+      day: {
+        zenith: new THREE.Color('#4E97CC'),
+        azure: new THREE.Color('#6EB6E5'),
+        cream: new THREE.Color('#F7E9D6'),
+        horizon: new THREE.Color('#FFD79B'),
+        lowerMist: new THREE.Color('#F4C48A'),
+        sun: new THREE.Color('#FFF4D0'),
+        sunGlow: new THREE.Color('#FFD185'),
+        cloudEmissive: new THREE.Color('#FFE4BE'),
+      },
+      twilight: {
+        zenith: new THREE.Color('#192444'),
+        azure: new THREE.Color('#2F3F6E'),
+        cream: new THREE.Color('#8F6A8E'),
+        horizon: new THREE.Color('#E08663'),
+        lowerMist: new THREE.Color('#4A3A69'),
+        sun: new THREE.Color('#FFD89B'),
+        sunGlow: new THREE.Color('#E88565'),
+        cloudEmissive: new THREE.Color('#8B6488'),
+      },
+    }),
+    []
+  )
   // Golden-Hour Sky Dome shader (radius = 125, fog: false)
   const skyShaderMat = useMemo(
     () =>
@@ -1150,6 +1181,20 @@ export function SkyAndFloatingIslands({
       }),
     []
   )
+
+  useFrame(() => {
+    const sample = sampleSolarCycle(solarPhaseRef.current, _skySolarSample)
+    const u = skyShaderMat.uniforms
+    u.uZenithColor.value.copy(sample.zenith)
+    u.uAzureColor.value.copy(sample.azure)
+    u.uCreamColor.value.copy(sample.cream)
+    u.uHorizonColor.value.copy(sample.horizon)
+    u.uLowerMistColor.value.copy(sample.lowerMist)
+    u.uSunColor.value.copy(sample.skySun)
+    u.uSunGlowColor.value.copy(sample.sunGlow)
+    cloudMat.emissive.copy(sample.cloudEmissive)
+    cloudMat.emissiveIntensity = sample.cloudEmissiveI
+  })
 
   const islandMats = useMemo(
     () => ({
@@ -1342,7 +1387,7 @@ export function SkyAndFloatingIslands({
       {showBirds && (
         <group>
           <BirdFlock
-            position={[-19, 6.2, -16]}
+            position={[-19, 10.6, -16]}
             count={4}
             variant="seagull"
             radiusX={11}
@@ -1353,7 +1398,7 @@ export function SkyAndFloatingIslands({
             birdScale={1.25}
           />
           <BirdFlock
-            position={[18, 7.4, -22]}
+            position={[18, 11.8, -22]}
             count={3}
             variant="seagull"
             radiusX={9.5}
@@ -1368,7 +1413,67 @@ export function SkyAndFloatingIslands({
       )}
 
       {/* 5. Volumetric Sun Rays / Light Shafts */}
-      <VolumetricSunRays intensity={sunRayIntensity} />
+      <VolumetricSunRays intensity={sunRayIntensity * (timeOfDay === 'twilight' ? 0.18 : 1)} />
+
+      {/* 6. Distant Misty Horizon Silhouettes */}
+      <DistantHorizonArchipelago timeOfDay={timeOfDay} />
+    </group>
+  )
+}
+
+function DistantHorizonArchipelago() {
+  const { solarPhaseRef } = useWorld()
+  const peaks = useMemo(() => {
+    const rng = createRng(4049)
+    const list = []
+    for (let i = 0; i < 10; i++) {
+      const angle = (i / 10) * Math.PI * 2 + (rng() - 0.5) * 0.35
+      const r = 90 + rng() * 22
+      const width = 16 + rng() * 14
+      const height = 14 + rng() * 18
+      list.push({
+        x: Math.cos(angle) * r,
+        y: -14 + height * 0.42 + (rng() - 0.5) * 3,
+        z: Math.sin(angle) * r,
+        rotY: angle + Math.PI * 0.5,
+        width,
+        height,
+      })
+    }
+    return list
+  }, [])
+
+  const horizonMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#B7A9D6',
+        transparent: true,
+        opacity: 0.38,
+        fog: false,
+        depthWrite: false,
+      }),
+    []
+  )
+
+  useFrame(() => {
+    const sample = sampleSolarCycle(solarPhaseRef.current, _skySolarSample)
+    horizonMat.color.copy(sample.horizonSil)
+    horizonMat.opacity = sample.horizonSilOp
+  })
+
+  return (
+    <group renderOrder={-6}>
+      {peaks.map((p, idx) => (
+        <mesh
+          key={`horizon-${idx}`}
+          position={[p.x, p.y, p.z]}
+          rotation={[0, p.rotY, 0]}
+          scale={[p.width, p.height, p.width * 0.72]}
+          material={horizonMat}
+        >
+          <coneGeometry args={[1, 1, 5]} />
+        </mesh>
+      ))}
     </group>
   )
 }

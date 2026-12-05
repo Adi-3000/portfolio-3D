@@ -9,6 +9,7 @@ import {
   BAY_X,
   BAY_Z,
 } from '../models/world/IslandTerrain.jsx';
+import { getDenseFoliageColliders } from '../models/world/FoliageAndPaths.jsx';
 
 const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
 const smoothstep = (e0, e1, x) => {
@@ -44,10 +45,11 @@ const BRIDGE_TRANSFORM = (() => {
 })();
 
 // WoodenPier in FishingAndDiveZone ([8.2, 0, 14.8]) with PIER_OFFSET_X = -0.7 => center X = 7.5
+// minZ = 9.35 overlaps the stone path before the bay cliff boundary so walking onto the pier is effortless
 const PIER_BOUNDS = {
   minX: 6.27,
   maxX: 8.73,
-  minZ: 10.4,
+  minZ: 9.35,
   maxZ: 14.72,
   deckY: 0.0,
 };
@@ -76,12 +78,12 @@ const CIRCLE_COLLIDERS = [
 
 // Oriented bounding box colliders (world space, rotated around Y)
 const OBB_COLLIDERS = [
-  // West Valley CropFarmZone ([-14.2, 0, 3.2], rotY = 0.18) perimeter fence segments (1.5x enlarged fence)
-  ...buildZoneFenceOBBs(-14.2, 3.2, 0.18, 4.1, 3.8, 1.05),
+  // West Valley CropFarmZone ([-14.2, 0, 3.2], rotY = 0.18) perimeter fence segments
+  ...buildZoneFenceOBBs(-14.2, 3.2, 0.18, 4.1, 3.8, 1.05).map((o) => ({ ...o, h: 0.72 })),
   // East Orchard ChickenFarmZone ([13.8, 0, 1.4], rotY = -0.15, scale=1.08) perimeter fence segments
-  ...buildZoneFenceOBBs(13.8, 1.4, -0.15, 3.88, 3.45, 1.04),
-  // Chicken coop structure inside ChickenFarmZone
-  { cx: 12.6, cz: 0.48, hx: 0.92, hz: 0.82, rotY: -0.15 },
+  ...buildZoneFenceOBBs(13.8, 1.4, -0.15, 3.88, 3.45, 1.04).map((o) => ({ ...o, h: 0.72 })),
+  // Chicken coop structure inside ChickenFarmZone (tall solid building)
+  { cx: 12.6, cz: 0.48, hx: 0.92, hz: 0.82, rotY: -0.15, h: 2.2 },
 ];
 
 function buildZoneFenceOBBs(zx, zz, rotY, halfW, halfD, gateHalfW) {
@@ -223,7 +225,7 @@ function pushOutOBB(x, z, obb, radius) {
  * and island/bay water edges (excluding the footbridge and pier walkways).
  */
 export function resolveWorldCollision(x, z, radius = 0.35, options = {}) {
-  const { allowWaterAndEdge = false } = options;
+  const { allowWaterAndEdge = false, airborneHeight = 0, isGliding = false } = options;
   let rx = x;
   let rz = z;
 
@@ -235,9 +237,23 @@ export function resolveWorldCollision(x, z, radius = 0.35, options = {}) {
     rz = res.z;
   }
 
-  // 2. Oriented bounding boxes (farm fences, chicken coop)
+  // 1b. Trees, bushes, rocks, logs, benches, crates, cairns (skipped when gliding)
+  if (!isGliding) {
+    const foliageCols = getDenseFoliageColliders();
+    for (let i = 0; i < foliageCols.length; i++) {
+      const f = foliageCols[i];
+      if (allowWaterAndEdge && airborneHeight > f.h) continue;
+      const res = pushOutCircle(rx, rz, f.x, f.z, f.r + radius);
+      rx = res.x;
+      rz = res.z;
+    }
+  }
+
+  // 2. Oriented bounding boxes (farm fences & chicken coop; can glide/jump over low fences)
   for (let i = 0; i < OBB_COLLIDERS.length; i++) {
-    const res = pushOutOBB(rx, rz, OBB_COLLIDERS[i], radius);
+    const obb = OBB_COLLIDERS[i];
+    if (allowWaterAndEdge && obb.h && airborneHeight > obb.h * 0.65) continue;
+    const res = pushOutOBB(rx, rz, obb, radius);
     rx = res.x;
     rz = res.z;
   }
@@ -253,14 +269,10 @@ export function resolveWorldCollision(x, z, radius = 0.35, options = {}) {
     }
   }
 
-  if (allowWaterAndEdge) {
-    return { x: rx, z: rz };
-  }
-
   const onBridge = isOnBridge(rx, rz);
   const onPier = isOnPier(rx, rz);
 
-  // 4. Keep grounded player on the pier deck instead of stepping off its edges
+  // 4. Invisible wall around pier deck edges (prevents falling off pier even when jumping/gliding)
   if (onPier) {
     if (rz > 10.65) {
       rx = clamp(rx, PIER_BOUNDS.minX + radius * 0.55, PIER_BOUNDS.maxX - radius * 0.55);
@@ -269,21 +281,23 @@ export function resolveWorldCollision(x, z, radius = 0.35, options = {}) {
     return { x: rx, z: rz };
   }
 
-  // 5. Stream channel water edge (excluding bridge & stepping-stone ford)
-  const nearFord = Math.hypot(rx - FORD_CENTER.x, rz - FORD_CENTER.z) < FORD_CENTER.radius;
-  if (!onBridge && !nearFord) {
-    const { dist: streamD } = distToStream(rx, rz);
-    const minStreamClearance = 0.42 + radius;
-    if (streamD < minStreamClearance) {
-      // Nudge away from stream using small finite-difference gradient
-      const eps = 0.08;
-      const gx = distToStream(rx + eps, rz).dist - distToStream(rx - eps, rz).dist;
-      const gz = distToStream(rx, rz + eps).dist - distToStream(rx, rz - eps).dist;
-      const gLen = Math.hypot(gx, gz);
-      if (gLen > 1e-4) {
-        const push = minStreamClearance - streamD;
-        rx += (gx / gLen) * push;
-        rz += (gz / gLen) * push;
+  // 5. Stream channel water edge (can jump/glide over stream; grounded walkers use bridge/ford)
+  if (!allowWaterAndEdge) {
+    const nearFord = Math.hypot(rx - FORD_CENTER.x, rz - FORD_CENTER.z) < FORD_CENTER.radius;
+    if (!onBridge && !nearFord) {
+      const { dist: streamD } = distToStream(rx, rz);
+      const minStreamClearance = 0.42 + radius;
+      if (streamD < minStreamClearance) {
+        // Nudge away from stream using small finite-difference gradient
+        const eps = 0.08;
+        const gx = distToStream(rx + eps, rz).dist - distToStream(rx - eps, rz).dist;
+        const gz = distToStream(rx, rz + eps).dist - distToStream(rx, rz - eps).dist;
+        const gLen = Math.hypot(gx, gz);
+        if (gLen > 1e-4) {
+          const push = minStreamClearance - streamD;
+          rx += (gx / gLen) * push;
+          rz += (gz / gLen) * push;
+        }
       }
     }
   }
@@ -291,8 +305,8 @@ export function resolveWorldCollision(x, z, radius = 0.35, options = {}) {
   // 6. SE bay shoreline (excluding pier entry)
   if (rx > BAY_X - 0.15 && rz > BAY_Z - 0.15) {
     const inPierCorridor =
-      rx >= PIER_BOUNDS.minX + radius * 0.5 &&
-      rx <= PIER_BOUNDS.maxX - radius * 0.5 &&
+      rx >= PIER_BOUNDS.minX &&
+      rx <= PIER_BOUNDS.maxX &&
       rz <= PIER_BOUNDS.maxZ;
     if (!inPierCorridor) {
       const penX = rx - (BAY_X - 0.15);
@@ -305,16 +319,23 @@ export function resolveWorldCollision(x, z, radius = 0.35, options = {}) {
     }
   }
 
-  // 7. Outer island cliff boundary
-  const dx = rx - POLAR_CX;
-  const dz = rz - POLAR_CZ;
-  const r = Math.hypot(dx, dz);
-  const theta = Math.atan2(dz, dx);
-  const maxSafeR = getIslandBoundaryRadius(theta) - 0.48 - radius * 0.4;
-  if (r > maxSafeR && r > 1e-4) {
-    const s = maxSafeR / r;
-    rx = POLAR_CX + dx * s;
-    rz = POLAR_CZ + dz * s;
+  // 7. Outer island cliff boundary (skip inside pier corridor)
+  const inPierCorridor =
+    rx >= PIER_BOUNDS.minX &&
+    rx <= PIER_BOUNDS.maxX &&
+    rz >= PIER_BOUNDS.minZ &&
+    rz <= PIER_BOUNDS.maxZ;
+  if (!inPierCorridor) {
+    const dx = rx - POLAR_CX;
+    const dz = rz - POLAR_CZ;
+    const r = Math.hypot(dx, dz);
+    const theta = Math.atan2(dz, dx);
+    const maxSafeR = getIslandBoundaryRadius(theta) - 0.48 - radius * 0.4;
+    if (r > maxSafeR && r > 1e-4) {
+      const s = maxSafeR / r;
+      rx = POLAR_CX + dx * s;
+      rz = POLAR_CZ + dz * s;
+    }
   }
 
   return { x: rx, z: rz };

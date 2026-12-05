@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useWorld } from '../context/WorldContext.jsx'
-import { WARP_ZONES } from '../data/portfolioData.js'
+import { WARP_ZONES, ABOUT_ME } from '../data/portfolioData.js'
 import {
   enterFullscreenLandscape,
   exitFullscreenLandscape,
@@ -93,7 +93,20 @@ export function HUD() {
     setPlayerMode,
     showAssetShowcase,
     setShowAssetShowcase,
+    soundEnabled,
+    toggleSound,
+    timeOfDay,
+    toggleTimeOfDay,
+    discoveredSections,
   } = useWorld()
+
+  const ZONE_TO_SECTION = {
+    campfire: 'about',
+    fishing: 'project',
+    shrine: 'skills',
+    tower: 'experience',
+  }
+  const discoveredCount = Object.values(discoveredSections || {}).filter(Boolean).length
 
   const [isMobile, setIsMobile] = useState(() => isTouchDevice())
   const [isPortrait, setIsPortrait] = useState(() => isPortraitViewport())
@@ -260,21 +273,49 @@ export function HUD() {
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: isMobile ? '6px' : '8px',
                 alignSelf: 'flex-start',
                 background: THEME.parchment,
                 color: THEME.slate,
                 border: `1.5px solid ${THEME.border}`,
                 borderRadius: '999px',
-                padding: '6px 14px 6px 8px',
+                padding: isMobile ? '4px 10px 4px 6px' : '6px 14px 6px 8px',
                 boxShadow: THEME.shadow,
                 backdropFilter: 'blur(8px)',
+                maxWidth: '100%',
+                flexWrap: 'wrap',
               }}
             >
               <CompassIcon />
-              <span style={{ fontWeight: 700, fontSize: '13px', letterSpacing: '0.02em' }}>
-                Sky Isle Portfolio
+              <span
+                style={{
+                  fontWeight: 700,
+                  fontSize: isMobile ? '11.5px' : '13px',
+                  letterSpacing: '0.02em',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {ABOUT_ME?.name || 'Aaditya Raj'} • Portfolio
               </span>
+              <a
+                href={ABOUT_ME?.resumeUrl || '/resume.pdf'}
+                download="Aaditya_Raj_Resume.pdf"
+                target="_blank"
+                rel="noreferrer"
+                title="Download Resume (PDF)"
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: '#FFF6E3',
+                  background: THEME.slate,
+                  border: `1px solid ${THEME.gold}`,
+                  borderRadius: '999px',
+                  padding: '2px 8px',
+                  textDecoration: 'none',
+                }}
+              >
+                Resume ↓
+              </a>
               <span
                 style={{
                   fontSize: '11px',
@@ -288,6 +329,20 @@ export function HUD() {
                 }}
               >
                 {playerMode || 'exploring'}
+              </span>
+              <span
+                title="Portfolio sections discovered"
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: discoveredCount >= 5 ? '#15803D' : THEME.tealDeep,
+                  background: discoveredCount >= 5 ? 'rgba(52, 211, 153, 0.22)' : 'rgba(44, 200, 219, 0.16)',
+                  border: `1px solid ${discoveredCount >= 5 ? 'rgba(21, 128, 61, 0.45)' : 'rgba(44, 200, 219, 0.45)'}`,
+                  borderRadius: '999px',
+                  padding: '1px 7px',
+                }}
+              >
+                {discoveredCount}/5
               </span>
             </div>
 
@@ -305,6 +360,8 @@ export function HUD() {
               >
                 {warpList.map((zone) => {
                   const isActive = nearbyZone === zone.id
+                  const sectionKey = ZONE_TO_SECTION[zone.id]
+                  const isDiscovered = Boolean(sectionKey && discoveredSections?.[sectionKey])
                   return (
                     <button
                       key={zone.id}
@@ -334,7 +391,7 @@ export function HUD() {
                         if (!isActive) e.currentTarget.style.borderColor = THEME.border
                       }}
                     >
-                      {zone.label || zone.id}
+                      {zone.label || zone.id}{isDiscovered ? ' ✓' : ''}
                     </button>
                   )
                 })}
@@ -399,6 +456,48 @@ export function HUD() {
               </span>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={toggleTimeOfDay}
+            title="Toggle Golden Hour / Twilight"
+            style={{
+              cursor: 'pointer',
+              background: timeOfDay === 'twilight' ? THEME.slate : 'rgba(251, 244, 228, 0.88)',
+              color: timeOfDay === 'twilight' ? THEME.gold : THEME.slate,
+              border: `1.5px solid ${timeOfDay === 'twilight' ? THEME.gold : THEME.border}`,
+              borderRadius: '999px',
+              padding: '6px 10px',
+              fontSize: '12px',
+              fontWeight: 700,
+              boxShadow: '0 4px 12px rgba(24, 34, 40, 0.14)',
+              backdropFilter: 'blur(6px)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {timeOfDay === 'twilight' ? '🌙 Twilight' : '☀ Day'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleSound}
+            title="Toggle Sound Effects"
+            style={{
+              cursor: 'pointer',
+              background: soundEnabled ? 'rgba(251, 244, 228, 0.88)' : 'rgba(34, 48, 56, 0.8)',
+              color: soundEnabled ? THEME.slate : '#B8C7CC',
+              border: `1.5px solid ${THEME.border}`,
+              borderRadius: '999px',
+              padding: '6px 10px',
+              fontSize: '12px',
+              fontWeight: 700,
+              boxShadow: '0 4px 12px rgba(24, 34, 40, 0.14)',
+              backdropFilter: 'blur(6px)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {soundEnabled ? '🔊' : '🔇'}
+          </button>
 
           <button
             type="button"

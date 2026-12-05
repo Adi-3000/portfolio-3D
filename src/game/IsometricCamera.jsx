@@ -4,13 +4,17 @@ import * as THREE from 'three';
 import { useWorld } from '../context/WorldContext.jsx';
 
 export function IsometricCamera() {
-  const { playerPosRef, playerMode, diveDepthRef } = useWorld();
+  const { playerPosRef, playerMode, diveDepthRef, worldReady } = useWorld();
 
   // Pre-allocated vectors — zero allocations inside useFrame
   const targetCamPos = useRef(new THREE.Vector3(10.55, 8.2, 10.45));
   const targetLookAt = useRef(new THREE.Vector3(1.95, 0.85, 1.85));
   const currentLookAt = useRef(new THREE.Vector3(1.95, 0.85, 1.85));
+  const introCamPos = useRef(new THREE.Vector3(26.0, 28.0, 26.0));
+  const introLookAt = useRef(new THREE.Vector3(1.95, 3.0, 1.85));
   const initializedRef = useRef(false);
+  const introProgressRef = useRef(0);
+  const introActiveRef = useRef(true);
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -30,18 +34,17 @@ export function IsometricCamera() {
         : 1.0;
     const targetFov = isPortrait ? 40 : isCompactLandscape ? 38 : 40;
 
-    if (Math.abs(state.camera.fov - targetFov) > 0.1) {
+    if (!introActiveRef.current && Math.abs(state.camera.fov - targetFov) > 0.1) {
       state.camera.fov = targetFov;
       state.camera.updateProjectionMatrix();
     }
 
     if (playerMode === 'diving') {
-      const d = diveDepthRef.current || 0;
-      lookGoal.set(8.2, -1.0 - d * 5.2, 15.2);
+      lookGoal.set(pos.x, pos.y + 0.15, pos.z);
       camGoal.set(
-        8.2 + 7.3 * distScale,
-        -0.5 - d * 5.0,
-        15.2 + 7.0 * distScale
+        pos.x + 4.6 * distScale,
+        pos.y + 1.8 * distScale,
+        pos.z + 5.6 * distScale
       );
     } else if (playerMode === 'sitting') {
       lookGoal.set(0.55, 0.55, 0.85);
@@ -69,9 +72,44 @@ export function IsometricCamera() {
 
     if (!initializedRef.current) {
       initializedRef.current = true;
-      state.camera.position.copy(camGoal);
-      currentLookAt.current.copy(lookGoal);
+      introCamPos.current.set(camGoal.x + 17, camGoal.y + 21, camGoal.z + 17);
+      introLookAt.current.set(lookGoal.x, lookGoal.y + 2.4, lookGoal.z);
+      state.camera.position.copy(introCamPos.current);
+      currentLookAt.current.copy(introLookAt.current);
       state.camera.lookAt(currentLookAt.current);
+      return;
+    }
+
+    if (introActiveRef.current) {
+      if (worldReady) {
+        introProgressRef.current = Math.min(1, introProgressRef.current + dt / 1.55);
+      }
+      const t = introProgressRef.current;
+      const ease = 1 - Math.pow(1 - t, 3);
+      introCamPos.current.set(
+        camGoal.x + 17 * (1 - ease),
+        camGoal.y + 21 * (1 - ease),
+        camGoal.z + 17 * (1 - ease)
+      );
+      introLookAt.current.set(
+        lookGoal.x,
+        lookGoal.y + 2.4 * (1 - ease),
+        lookGoal.z
+      );
+      state.camera.position.copy(introCamPos.current);
+      currentLookAt.current.copy(introLookAt.current);
+      state.camera.lookAt(currentLookAt.current);
+
+      const introFov = targetFov + 13 * (1 - ease);
+      if (Math.abs(state.camera.fov - introFov) > 0.08) {
+        state.camera.fov = introFov;
+        state.camera.updateProjectionMatrix();
+      }
+      if (t >= 1) {
+        introActiveRef.current = false;
+        state.camera.fov = targetFov;
+        state.camera.updateProjectionMatrix();
+      }
       return;
     }
 

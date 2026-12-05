@@ -60,7 +60,7 @@ export function DiveOverlay() {
 
   if (playerMode !== 'diving') return null
 
-  const meters = Math.round(currentDepth * 30)
+  const meters = Math.round(currentDepth * 45)
   const zoneName = getZoneName(currentDepth)
 
   return (

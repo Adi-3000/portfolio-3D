@@ -360,11 +360,11 @@ export function ProjectFish({
 // ---------------------------------------------------------------------------
 
 function WoodenPier({ extendPilingsDeep = true }) {
-  const pilingBottom = extendPilingsDeep ? -8.85 : -1.92
+  const pilingBottom = extendPilingsDeep ? -12.85 : -1.92
   const pilingTop = 0.56
   const pilingHeight = pilingTop - pilingBottom
   const pilingCenterY = (pilingTop + pilingBottom) * 0.5
-  const anchorY = extendPilingsDeep ? -8.46 : -1.85
+  const anchorY = extendPilingsDeep ? -12.46 : -1.85
 
   const toonGrad = useMemo(() => getToonGradient(4), [])
   const plankTex = useMemo(() => getWoodPlankTexture('plank', 1, 1), [])
@@ -460,16 +460,41 @@ function WoodenPier({ extendPilingsDeep = true }) {
 
   return (
     <group position={[PIER_OFFSET_X, 0, 0]}>
-      {/* Longitudinal support stringers under planks */}
-      <mesh position={[-0.85, -0.1, -2.1]} material={mats.beam} castShadow receiveShadow>
-        <boxGeometry args={[0.17, 0.19, 4.18]} />
+      {/* Longitudinal support stringers under planks (extended shoreward onto bank) */}
+      <mesh position={[-0.85, -0.1, -2.55]} material={mats.beam} castShadow receiveShadow>
+        <boxGeometry args={[0.17, 0.19, 5.08]} />
       </mesh>
-      <mesh position={[0.85, -0.1, -2.1]} material={mats.beam} castShadow receiveShadow>
-        <boxGeometry args={[0.17, 0.19, 4.18]} />
+      <mesh position={[0.85, -0.1, -2.55]} material={mats.beam} castShadow receiveShadow>
+        <boxGeometry args={[0.17, 0.19, 5.08]} />
       </mesh>
-      <mesh position={[0, -0.1, -2.1]} material={mats.beam} castShadow receiveShadow>
-        <boxGeometry args={[0.15, 0.16, 4.12]} />
+      <mesh position={[0, -0.1, -2.55]} material={mats.beam} castShadow receiveShadow>
+        <boxGeometry args={[0.15, 0.16, 5.02]} />
       </mesh>
+
+      {/* Matching shoreward entry planks bridging cobblestone path onto pier deck */}
+      {[
+        { z: -4.49, shade: 0, jx: 0.01 },
+        { z: -4.79, shade: 1, jx: -0.01 },
+        { z: -5.09, shade: 2, jx: 0.008 },
+      ].map((ap, i) => (
+        <group key={`ap-${i}`} position={[ap.jx, -0.035, ap.z]}>
+          <mesh material={mats.plankShades[ap.shade]} castShadow receiveShadow>
+            <boxGeometry args={[2.46, 0.07, 0.27]} />
+          </mesh>
+          <mesh position={[-0.85, 0.037, 0]} material={mats.iron}>
+            <cylinderGeometry args={[0.016, 0.016, 0.012, 6]} />
+          </mesh>
+          <mesh position={[0.85, 0.037, 0]} material={mats.iron}>
+            <cylinderGeometry args={[0.016, 0.016, 0.012, 6]} />
+          </mesh>
+        </group>
+      ))}
+      {/* Low shoreward entry bollards framing pier entrance */}
+      {[-1.08, 1.08].map((bx, i) => (
+        <mesh key={`eb-${i}`} position={[bx, 0.16, -5.05]} material={mats.piling} castShadow receiveShadow>
+          <cylinderGeometry args={[0.1, 0.115, 0.42, 10]} />
+        </mesh>
+      ))}
 
       {/* Transverse cross-ties connecting piling pairs */}
       {[-3.7, -2.0, -0.35].map((cz, i) => (
@@ -761,7 +786,7 @@ function ShorelineEdge() {
       { pos: [4.8, -0.25, -3.5], scale: [0.55, 0.36, 0.52], rot: [0.2, 1.1, 0], dark: true },
       { pos: [6.0, -0.14, -4.05], scale: [0.78, 0.48, 0.65], rot: [0.08, -0.4, 0.05], dark: false },
       { pos: [7.2, -0.1, -4.12], scale: [0.9, 0.56, 0.74], rot: [-0.05, 0.7, 0], dark: true },
-      { pos: [8.2, -0.2, -3.9], scale: [0.62, 0.4, 0.55], rot: [0.12, -0.8, 0.06], dark: false },
+      { pos: [7.9, -0.2, -4.05], scale: [0.62, 0.4, 0.55], rot: [0.12, -0.8, 0.06], dark: false },
       // West (-X) shoreline boulders along full 11.6m wall
       { pos: [-5.48, -0.14, -2.55], scale: [0.68, 0.44, 0.74], rot: [0.06, 0.85, -0.04], dark: false },
       { pos: [-5.35, -0.22, -1.15], scale: [0.52, 0.36, 0.58], rot: [-0.08, 0.2, 0.1], dark: true },
@@ -842,22 +867,6 @@ function ShorelineEdge() {
 
   return (
     <group>
-      {/* Grassy shore bank lip along full North (-Z) edge */}
-      <mesh position={[BAY_OFFSET_X, -0.18, BAY_OFFSET_Z - BAY_EXPANDED_DEPTH * 0.5 + 0.28]} material={mats.grass} receiveShadow>
-        <boxGeometry args={[BAY_EXPANDED_WIDTH, 0.36, 0.65]} />
-      </mesh>
-      <mesh position={[BAY_OFFSET_X, -0.58, BAY_OFFSET_Z - BAY_EXPANDED_DEPTH * 0.5 + 0.25]} material={mats.earth} receiveShadow>
-        <boxGeometry args={[BAY_EXPANDED_WIDTH, 0.52, 0.62]} />
-      </mesh>
-
-      {/* Grassy shore bank lip along full West (-X) edge */}
-      <mesh position={[BAY_OFFSET_X - BAY_EXPANDED_WIDTH * 0.5 + 0.28, -0.18, BAY_OFFSET_Z]} material={mats.grass} receiveShadow>
-        <boxGeometry args={[0.65, 0.36, BAY_EXPANDED_DEPTH]} />
-      </mesh>
-      <mesh position={[BAY_OFFSET_X - BAY_EXPANDED_WIDTH * 0.5 + 0.25, -0.58, BAY_OFFSET_Z]} material={mats.earth} receiveShadow>
-        <boxGeometry args={[0.62, 0.52, BAY_EXPANDED_DEPTH]} />
-      </mesh>
-
       {/* Shoreline mossy boulders */}
       {rocks.map((r, i) => (
         <group key={i} position={r.pos} rotation={r.rot}>
@@ -1029,15 +1038,15 @@ function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }
       <mesh position={[0, -0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry ref={surfaceGeoRef} args={[width, depth, segX, segZ]} />
         <meshStandardMaterial
-          color="#4CE3F4"
+          color="#52E8FA"
           map={causticsTex}
-          emissive="#1EA8C2"
+          emissive="#25B8D4"
           emissiveMap={causticsTex}
-          emissiveIntensity={0.48}
-          roughness={0.14}
-          metalness={0.08}
+          emissiveIntensity={0.54}
+          roughness={0.08}
+          metalness={0.16}
           transparent
-          opacity={0.66}
+          opacity={0.68}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -1118,15 +1127,27 @@ function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }
 }
 
 function UnderwaterVolumeAndSeabed({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH, shallow = false }) {
-  const height = shallow ? 1.5 : 8.15
+  const height = shallow ? 1.5 : 12.15
   const centerY = -0.35 - height * 0.5
 
   const toonGrad = useMemo(() => getToonGradient(4), [])
   const sandTex = useMemo(() => getSandSeabedTexture(4, 4), [])
   const earthTex = useMemo(() => getEarthStrataTexture(4, 1), [])
   const wallTex = useMemo(() => getDepthWallTexture(shallow), [shallow])
+  const seabedCausticsTex = useMemo(() => {
+    if (shallow) return null
+    const tex = getWaterCausticsTexture(4, 4).clone()
+    tex.needsUpdate = true
+    return tex
+  }, [shallow])
 
-  // Sculpted sandy seabed dune BufferGeometry around y = -8.5
+  useFrame(({ clock }) => {
+    if (!seabedCausticsTex) return
+    const t = clock.getElapsedTime()
+    seabedCausticsTex.offset.set(t * 0.024, Math.sin(t * 0.35) * 0.04 + t * 0.015)
+  })
+
+  // Sculpted sandy seabed dune BufferGeometry around y = -12.5
   const duneGeometry = useMemo(() => {
     if (shallow) return null
     const segX = 44
@@ -1141,7 +1162,7 @@ function UnderwaterVolumeAndSeabed({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXP
 
       // Smooth rolling dunes + current ripple undulation
       let y =
-        -8.5 +
+        -12.5 +
         Math.sin(x * 0.72 + z * 0.35) * 0.14 +
         Math.cos(z * 0.85 - x * 0.45) * 0.12 +
         Math.sin(x * 2.1 + z * 1.4) * 0.03
@@ -1167,7 +1188,7 @@ function UnderwaterVolumeAndSeabed({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXP
       const archDist2 = adx * adx + adz * adz
       if (archDist2 < 3.2) {
         const blend = Math.max(0, 1 - archDist2 / 3.2)
-        y = y * (1 - blend * 0.65) + -8.48 * (blend * 0.65)
+        y = y * (1 - blend * 0.65) + -12.48 * (blend * 0.65)
       }
 
       pos.setY(i, y)
@@ -1191,30 +1212,30 @@ function UnderwaterVolumeAndSeabed({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXP
 
   return (
     <group position={[BAY_OFFSET_X, 0, BAY_OFFSET_Z]}>
-      {/* Translucent ocean cutaway volume */}
-      <mesh position={[0, centerY, 0]}>
+      {/* Translucent ocean cutaway volume (renderOrder=4 ensures water always tints opaque cliff/seabed behind it) */}
+      <mesh position={[0, centerY, 0]} renderOrder={4}>
         <boxGeometry args={[width, height, depth]} />
         <meshPhysicalMaterial
-          color={shallow ? '#32C3D8' : '#12789A'}
-          emissive="#0C4F6B"
-          emissiveIntensity={0.16}
+          color={shallow ? '#32C3D8' : '#0E4D6B'}
+          emissive={shallow ? '#0C4F6B' : '#06263A'}
+          emissiveIntensity={shallow ? 0.16 : 0.22}
           roughness={0.14}
           metalness={0.02}
           transparent
-          opacity={shallow ? 0.24 : 0.22}
+          opacity={shallow ? 0.24 : 0.28}
           depthWrite={false}
           side={THREE.DoubleSide}
         />
       </mesh>
 
       {/* Translucent turquoise gradient depth walls on front, left, right cutaway faces */}
-      <mesh position={[0, centerY, depth * 0.5 + 0.005]} material={wallMat}>
+      <mesh position={[0, centerY, depth * 0.5 + 0.005]} material={wallMat} renderOrder={5}>
         <planeGeometry args={[width, height]} />
       </mesh>
-      <mesh position={[width * 0.5 + 0.005, centerY, 0]} rotation={[0, Math.PI / 2, 0]} material={wallMat}>
+      <mesh position={[width * 0.5 + 0.005, centerY, 0]} rotation={[0, Math.PI / 2, 0]} material={wallMat} renderOrder={5}>
         <planeGeometry args={[depth, height]} />
       </mesh>
-      <mesh position={[-width * 0.5 - 0.005, centerY, 0]} rotation={[0, -Math.PI / 2, 0]} material={wallMat}>
+      <mesh position={[-width * 0.5 - 0.005, centerY, 0]} rotation={[0, -Math.PI / 2, 0]} material={wallMat} renderOrder={5}>
         <planeGeometry args={[depth, height]} />
       </mesh>
 
@@ -1232,21 +1253,36 @@ function UnderwaterVolumeAndSeabed({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXP
             <meshBasicMaterial color="#42E4F5" transparent opacity={0.1} depthWrite={false} side={THREE.DoubleSide} />
           </mesh>
 
-          {/* Sculpted sandy seabed dunes around y = -8.5 */}
+          {/* Sculpted sandy seabed dunes around y = -12.5 */}
           {duneGeometry && (
             <mesh geometry={duneGeometry} receiveShadow>
               <meshStandardMaterial color="#FFFFFF" map={sandTex} roughness={0.86} metalness={0} />
             </mesh>
           )}
 
+          {/* Animated scrolling underwater caustic light projection on seabed */}
+          {seabedCausticsTex && (
+            <mesh position={[0, -12.28, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
+              <planeGeometry args={[width - 0.16, depth - 0.16]} />
+              <meshBasicMaterial
+                map={seabedCausticsTex}
+                color="#8CF7FF"
+                transparent
+                opacity={0.28}
+                blending={THREE.AdditiveBlending}
+                depthWrite={false}
+              />
+            </mesh>
+          )}
+
           {/* Solid seabed cutaway base slab below dune troughs */}
-          <mesh position={[0, -8.72, 0]} receiveShadow>
+          <mesh position={[0, -12.72, 0]} receiveShadow>
             <boxGeometry args={[width, 0.28, depth]} />
             <meshStandardMaterial color="#FFFFFF" map={sandTex} roughness={0.88} metalness={0} />
           </mesh>
 
           {/* Earthy geological strata cutaway crust under seabed */}
-          <mesh position={[0, -9.12, 0]} receiveShadow>
+          <mesh position={[0, -13.12, 0]} receiveShadow>
             <boxGeometry args={[width, 0.54, depth]} />
             <meshStandardMaterial color="#FFFFFF" map={earthTex} roughness={0.9} metalness={0} />
           </mesh>
@@ -1355,8 +1391,8 @@ function SunkenRuins() {
 
   return (
     <group>
-      {/* Sunken Mossy Stone Arch at right-rear seabed (2.6, -8.5, -0.4) */}
-      <group position={[2.6, -8.5, -0.4]} rotation={[0, -0.48, 0]}>
+      {/* Sunken Mossy Stone Arch at right-rear seabed (2.6, -12.5, -0.4) */}
+      <group position={[2.6, -12.5, -0.4]} rotation={[0, -0.48, 0]}>
         {/* Stepped base plinths */}
         <mesh position={[-1.25, 0.2, 0]} material={mats.stoneDark} castShadow receiveShadow>
           <boxGeometry args={[0.76, 0.42, 0.76]} />
@@ -1414,7 +1450,7 @@ function SunkenRuins() {
 
       {/* Broken upright & fallen fluted columns */}
       <FlutedColumn
-        position={[0.15, -8.5, 2.1]}
+        position={[0.15, -12.5, 2.1]}
         height={1.25}
         radius={0.24}
         stoneMat={mats.stone}
@@ -1422,7 +1458,7 @@ function SunkenRuins() {
         toonGrad={toonGrad}
       />
       <FlutedColumn
-        position={[0.92, -8.28, 1.72]}
+        position={[0.92, -12.28, 1.72]}
         rotation={[0.25, 0.4, Math.PI / 2]}
         height={1.15}
         radius={0.21}
@@ -1431,7 +1467,7 @@ function SunkenRuins() {
         toonGrad={toonGrad}
       />
       <FlutedColumn
-        position={[-1.95, -8.32, 2.4]}
+        position={[-1.95, -12.32, 2.4]}
         rotation={[0.15, -0.6, Math.PI / 2 - 0.1]}
         height={1.35}
         radius={0.21}
@@ -1442,9 +1478,9 @@ function SunkenRuins() {
 
       {/* 3 Glowing cyan seabed rune pedestals */}
       {[
-        [-0.35, -8.5, 0.9],
-        [1.55, -8.5, 2.05],
-        [3.35, -8.5, 1.55],
+        [-0.35, -12.5, 0.9],
+        [1.55, -12.5, 2.05],
+        [3.35, -12.5, 1.55],
       ].map(([px, py, pz], idx) => (
         <group key={idx} position={[px, py, pz]}>
           <mesh position={[0, 0.14, 0]} material={mats.stoneDark} castShadow receiveShadow>
@@ -1568,14 +1604,14 @@ function BioluminescentCoralsAndKelp() {
 
   const kelpStalks = useMemo(
     () => [
-      { pos: [-4.65, -8.5, -2.1], h: 3.8, phase: 0.0 },
-      { pos: [-4.22, -8.5, -1.55], h: 4.4, phase: 0.9 },
-      { pos: [-4.72, -8.5, 0.85], h: 3.4, phase: 1.7 },
-      { pos: [-4.28, -8.5, 1.45], h: 4.1, phase: 2.3 },
-      { pos: [6.85, -8.5, -2.3], h: 3.9, phase: 0.4 },
-      { pos: [7.45, -8.5, -1.4], h: 4.3, phase: 1.3 },
-      { pos: [6.4, -8.5, 4.2], h: 3.4, phase: 2.8 },
-      { pos: [-2.85, -8.5, -3.2], h: 3.5, phase: 1.1 },
+      { pos: [-4.65, -12.5, -2.1], h: 5.2, phase: 0.0 },
+      { pos: [-4.22, -12.5, -1.55], h: 6.0, phase: 0.9 },
+      { pos: [-4.72, -12.5, 0.85], h: 4.6, phase: 1.7 },
+      { pos: [-4.28, -12.5, 1.45], h: 5.6, phase: 2.3 },
+      { pos: [6.85, -12.5, -2.3], h: 5.3, phase: 0.4 },
+      { pos: [7.45, -12.5, -1.4], h: 5.8, phase: 1.3 },
+      { pos: [6.4, -12.5, 4.2], h: 4.7, phase: 2.8 },
+      { pos: [-2.85, -12.5, -3.2], h: 4.9, phase: 1.1 },
     ],
     []
   )
@@ -1625,16 +1661,16 @@ function BioluminescentCoralsAndKelp() {
       </group>
 
       {/* Multi-branch glowing pink / orange / blue staghorn corals */}
-      <StaghornCoral position={[-3.3, -8.46, 2.3]} color="#FF6FA5" scale={1.15} stoneMat={stoneMat} toonGrad={toonGrad} />
-      <StaghornCoral position={[-2.55, -8.46, 3.05]} color="#FF8A4C" scale={1.0} stoneMat={stoneMat} toonGrad={toonGrad} />
-      <StaghornCoral position={[0.45, -8.46, 3.05]} color="#2EE8FF" scale={0.95} stoneMat={stoneMat} toonGrad={toonGrad} />
-      <StaghornCoral position={[2.2, -8.46, 2.9]} color="#FF6FA5" scale={1.08} stoneMat={stoneMat} toonGrad={toonGrad} />
-      <StaghornCoral position={[4.15, -8.46, -0.7]} color="#2EE8FF" scale={1.02} stoneMat={stoneMat} toonGrad={toonGrad} />
+      <StaghornCoral position={[-3.3, -12.46, 2.3]} color="#FF6FA5" scale={1.15} stoneMat={stoneMat} toonGrad={toonGrad} />
+      <StaghornCoral position={[-2.55, -12.46, 3.05]} color="#FF8A4C" scale={1.0} stoneMat={stoneMat} toonGrad={toonGrad} />
+      <StaghornCoral position={[0.45, -12.46, 3.05]} color="#2EE8FF" scale={0.95} stoneMat={stoneMat} toonGrad={toonGrad} />
+      <StaghornCoral position={[2.2, -12.46, 2.9]} color="#FF6FA5" scale={1.08} stoneMat={stoneMat} toonGrad={toonGrad} />
+      <StaghornCoral position={[4.15, -12.46, -0.7]} color="#2EE8FF" scale={1.02} stoneMat={stoneMat} toonGrad={toonGrad} />
 
       {/* Sculpted glowing brain corals */}
-      <BrainCoral position={[-3.9, -8.46, 1.15]} color="#FF6FA5" scale={1.0} stoneMat={stoneMat} toonGrad={toonGrad} />
-      <BrainCoral position={[3.85, -8.46, 0.85]} color="#2EE8FF" scale={1.08} stoneMat={stoneMat} toonGrad={toonGrad} />
-      <BrainCoral position={[-1.15, -8.46, -2.05]} color="#FF8A4C" scale={0.95} stoneMat={stoneMat} toonGrad={toonGrad} />
+      <BrainCoral position={[-3.9, -12.46, 1.15]} color="#FF6FA5" scale={1.0} stoneMat={stoneMat} toonGrad={toonGrad} />
+      <BrainCoral position={[3.85, -12.46, 0.85]} color="#2EE8FF" scale={1.08} stoneMat={stoneMat} toonGrad={toonGrad} />
+      <BrainCoral position={[-1.15, -12.46, -2.05]} color="#FF8A4C" scale={0.95} stoneMat={stoneMat} toonGrad={toonGrad} />
     </group>
   )
 }
@@ -1645,10 +1681,10 @@ function UnderwaterGodRays() {
 
   const rays = useMemo(
     () => [
-      { pos: [-2.8, -4.1, -0.8], rot: [0.06, 0.2, -0.18], topR: 0.45, botR: 1.55, h: 7.6, phase: 0.0 },
-      { pos: [-0.4, -4.2, 0.4], rot: [0.08, -0.1, -0.16], topR: 0.55, botR: 1.85, h: 7.7, phase: 1.2 },
-      { pos: [1.9, -4.15, -0.5], rot: [0.04, 0.15, -0.2], topR: 0.5, botR: 1.75, h: 7.6, phase: 2.4 },
-      { pos: [3.2, -4.05, 1.1], rot: [-0.05, 0.1, -0.15], topR: 0.4, botR: 1.4, h: 7.4, phase: 3.6 },
+      { pos: [-2.8, -6.0, -0.8], rot: [0.06, 0.2, -0.18], topR: 0.45, botR: 1.85, h: 11.4, phase: 0.0 },
+      { pos: [-0.4, -6.1, 0.4], rot: [0.08, -0.1, -0.16], topR: 0.55, botR: 2.15, h: 11.5, phase: 1.2 },
+      { pos: [1.9, -6.05, -0.5], rot: [0.04, 0.15, -0.2], topR: 0.5, botR: 2.0, h: 11.4, phase: 2.4 },
+      { pos: [3.2, -5.95, 1.1], rot: [-0.05, 0.1, -0.15], topR: 0.4, botR: 1.7, h: 11.2, phase: 3.6 },
     ],
     []
   )
@@ -1733,9 +1769,9 @@ function RisingBubbles({ count = 48 }) {
     if (!meshRef.current) return
     const t = clock.getElapsedTime()
     for (let i = 0; i < count; i++) {
-      const span = 7.6
+      const span = 11.6
       const progress = (t * bubbleData.speed[i] + bubbleData.phase[i]) % span
-      const by = -8.2 + progress
+      const by = -12.2 + progress
       const bx = bubbleData.x[i] + Math.sin(t * 2.2 + i) * 0.09
       const bz = bubbleData.z[i] + Math.cos(t * 1.9 + i) * 0.09
       dummy.position.set(bx, by, bz)
@@ -1762,15 +1798,15 @@ function RisingBubbles({ count = 48 }) {
 }
 
 function UnderwaterProjectBubbles({ divingDepth = 0 }) {
-  // Normalize divingDepth whether passed in [0..1] or [0..8.5]
-  const normalizedDepth = divingDepth > 1 ? Math.min(1, divingDepth / 8.5) : Math.max(0, divingDepth)
-  const targetY = -0.35 - normalizedDepth * 7.8
+  // Normalize divingDepth whether passed in [0..1] or [0..12.5]
+  const normalizedDepth = divingDepth > 1 ? Math.min(1, divingDepth / 12.5) : Math.max(0, divingDepth)
+  const targetY = -0.35 - normalizedDepth * 11.6
 
   const layers = useMemo(
     () => [
-      { pos: [-2.2, -2.2, 0.8], color: '#2EE8FF', variant: 'cube', phase: 0.0 },
-      { pos: [0.2, -4.4, 1.35], color: '#FF6FA5', variant: 'ring', phase: 1.4 },
-      { pos: [-1.45, -6.6, 0.45], color: '#9E6BFF', variant: 'crystal', phase: 2.7 },
+      { pos: [-2.2, -3.2, 0.8], color: '#2EE8FF', variant: 'cube', phase: 0.0 },
+      { pos: [0.2, -6.8, 1.35], color: '#FF6FA5', variant: 'ring', phase: 1.4 },
+      { pos: [-1.45, -10.2, 0.45], color: '#9E6BFF', variant: 'crystal', phase: 2.7 },
     ],
     []
   )
@@ -1974,7 +2010,7 @@ export function FishingAndDiveZone({ viewMode = 'both', divingDepth = 0, ...prop
             swimCenter={[-2.2, -3.5, 1.6]}
           />
           {/* Subtle underwater cyan ambient fill near seabed ruins */}
-          <pointLight position={[1.2, -6.8, 1.0]} color="#2EE8FF" intensity={2.4} distance={8.5} />
+          <pointLight position={[1.2, -10.2, 1.0]} color="#2EE8FF" intensity={2.6} distance={10.5} />
         </group>
       )}
     </group>

@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { WARP_ZONES } from '../data/portfolioData.js'
+import { playPanelOpen, setSoundEnabled as syncAudioEnabled } from '../utils/soundEffects.js'
 
 const WorldContext = createContext(null)
 
@@ -18,6 +19,8 @@ export function WorldProvider({ children }) {
   const walkTargetRef = useRef(null)
   const diveDepthRef = useRef(0)
   const interactCallbackRef = useRef(null)
+  const solarPhaseRef = useRef(0.06) // 0=Morning, 0.26=Afternoon, 0.48=Dusk, 0.68=Night, 0.89=Dawn
+  const solarTargetRef = useRef(null)
   const touchInputRef = useRef({
     moveX: 0,
     moveY: 0,
@@ -33,6 +36,16 @@ export function WorldProvider({ children }) {
   const [caughtFishId, setCaughtFishId] = useState(null)
   const [diveDepth, setDiveDepth] = useState(0)
   const [showAssetShowcase, setShowAssetShowcase] = useState(false)
+  const [worldReady, setWorldReady] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(true)
+  const [timeOfDay, setTimeOfDay] = useState('day') // 'day' | 'twilight'
+  const [discoveredSections, setDiscoveredSections] = useState({
+    about: false,
+    project: false,
+    skills: false,
+    experience: false,
+    contact: false,
+  })
   const [counters, setCounters] = useState({
     pets: 0,
     crops: 0,
@@ -42,6 +55,26 @@ export function WorldProvider({ children }) {
 
   const openPanel = useCallback((type, projectId = null) => {
     setActivePanel(projectId ? { type, projectId } : { type })
+    playPanelOpen()
+    if (type) {
+      setDiscoveredSections((prev) => (prev[type] ? prev : { ...prev, [type]: true }))
+    }
+  }, [])
+
+  useEffect(() => {
+    syncAudioEnabled(soundEnabled)
+  }, [soundEnabled])
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => !prev)
+  }, [])
+
+  const toggleTimeOfDay = useCallback(() => {
+    setTimeOfDay((prev) => {
+      const next = prev === 'day' ? 'twilight' : 'day'
+      solarTargetRef.current = next === 'twilight' ? 0.68 : 0.06
+      return next
+    })
   }, [])
 
   const closePanel = useCallback(() => {
@@ -104,6 +137,8 @@ export function WorldProvider({ children }) {
       diveDepthRef,
       interactCallbackRef,
       touchInputRef,
+      solarPhaseRef,
+      solarTargetRef,
       // Reactive state
       nearbyZone,
       setNearbyZone,
@@ -125,6 +160,14 @@ export function WorldProvider({ children }) {
       triggerInteract,
       showAssetShowcase,
       setShowAssetShowcase,
+      worldReady,
+      setWorldReady,
+      soundEnabled,
+      toggleSound,
+      timeOfDay,
+      setTimeOfDay,
+      toggleTimeOfDay,
+      discoveredSections,
     }),
     [
       nearbyZone,
@@ -142,6 +185,13 @@ export function WorldProvider({ children }) {
       warpToZone,
       triggerInteract,
       showAssetShowcase,
+      worldReady,
+      soundEnabled,
+      toggleSound,
+      timeOfDay,
+      setTimeOfDay,
+      toggleTimeOfDay,
+      discoveredSections,
     ]
   )
 

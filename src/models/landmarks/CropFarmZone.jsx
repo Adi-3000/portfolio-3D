@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three'
+import { playPlant, playWater, playHarvest } from '../../utils/soundEffects.js'
 import {
   createPainterlyToonMaterial,
   getPainterlyGrassTexture,
@@ -1105,6 +1106,7 @@ export function CropFarmZone({
         return next
       })
       onPlant?.(chosenSeed, idx)
+      playPlant()
       return true
     },
     [activeSeed, onPlant]
@@ -1131,6 +1133,7 @@ export function CropFarmZone({
         return next
       })
       onWater?.(idx, current.cropType)
+      playWater()
       return true
     },
     [onWater, triggerWaterCanAnimation]
@@ -1143,6 +1146,7 @@ export function CropFarmZone({
       const coord = PLOT_COORDS[idx]
       const harvestedType = current.cropType
       triggerHarvestArc(coord.x, coord.z, harvestedType)
+      playHarvest()
       runtimeRef.current[idx].growthProgress = 0
       runtimeRef.current[idx].plantAnim = 0
       runtimeRef.current[idx].matureAnim = 0

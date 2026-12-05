@@ -1,17 +1,85 @@
 import React, { useEffect, useCallback, useState } from 'react'
 import { useWorld } from '../context/WorldContext.jsx'
 import { ABOUT_ME, CONTACT, PROJECTS, SKILLS, EXPERIENCE } from '../data/portfolioData.js'
+import { playPanelClose } from '../utils/soundEffects.js'
 
 const THEME = {
-  parchment: '#FBF4E4',
-  parchmentDark: '#F2E7CE',
-  slate: '#223038',
-  slateMuted: '#4A5D68',
-  gold: '#E8B84B',
-  goldDeep: '#B5831F',
-  teal: '#2CC8DB',
-  tealDeep: '#188896',
-  border: 'rgba(181, 131, 31, 0.42)',
+  parchment: '#F4E6C6',
+  parchmentDark: 'rgba(218, 189, 134, 0.44)',
+  slate: '#2E2012',
+  slateMuted: '#6B5236',
+  gold: '#C9923B',
+  goldDeep: '#8C5A1B',
+  teal: '#1D7D89',
+  tealDeep: '#14626D',
+  border: 'rgba(138, 94, 43, 0.42)',
+  headingFont: '"Cinzel", Georgia, "Times New Roman", serif',
+  bodyFont: '"Crimson Pro", Georgia, "Times New Roman", serif',
+}
+
+function ScrollRoller({ position = 'top' }) {
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        position: 'relative',
+        height: '22px',
+        margin: '0 -12px',
+        display: 'flex',
+        alignItems: 'center',
+        zIndex: 3,
+        flexShrink: 0,
+        filter:
+          position === 'top'
+            ? 'drop-shadow(0 6px 8px rgba(32, 18, 6, 0.36))'
+            : 'drop-shadow(0 -4px 8px rgba(32, 18, 6, 0.28))',
+      }}
+    >
+      {/* Left brass finial */}
+      <div
+        style={{
+          width: '18px',
+          height: '26px',
+          borderRadius: '6px 2px 2px 6px',
+          background: 'linear-gradient(180deg, #F5D47A 0%, #C68E2D 55%, #784F11 100%)',
+          border: '1px solid #59380A',
+          flexShrink: 0,
+        }}
+      />
+      {/* Carved wooden roller bar */}
+      <div
+        style={{
+          flex: 1,
+          height: '20px',
+          background: 'linear-gradient(180deg, #A3703F 0%, #754B24 46%, #452811 100%)',
+          borderTop: '1px solid #C4935C',
+          borderBottom: '1px solid #2C1808',
+          boxShadow: 'inset 0 2px 3px rgba(255, 232, 188, 0.22)',
+          position: 'relative',
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            inset: '4px 12px',
+            borderTop: '1px solid rgba(255, 224, 170, 0.18)',
+            borderBottom: '1px solid rgba(30, 14, 4, 0.35)',
+          }}
+        />
+      </div>
+      {/* Right brass finial */}
+      <div
+        style={{
+          width: '18px',
+          height: '26px',
+          borderRadius: '2px 6px 6px 2px',
+          background: 'linear-gradient(180deg, #F5D47A 0%, #C68E2D 55%, #784F11 100%)',
+          border: '1px solid #59380A',
+          flexShrink: 0,
+        }}
+      />
+    </div>
+  )
 }
 
 function EmblemIcon({ emblem, color = THEME.teal }) {
@@ -184,6 +252,61 @@ function AboutPanelContent() {
           </div>
         </div>
       )}
+
+      {/* Resume Download & Quick Links */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '4px' }}>
+        <a
+          href={about.resumeUrl || '/resume.pdf'}
+          download="Aaditya_Raj_Resume.pdf"
+          target="_blank"
+          rel="noreferrer"
+          style={{
+            flex: '1 1 180px',
+            minHeight: '44px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            padding: '10px 16px',
+            borderRadius: '10px',
+            background: THEME.slate,
+            color: '#FFF6E3',
+            border: `2px solid ${THEME.gold}`,
+            textDecoration: 'none',
+            fontFamily: THEME.headingFont,
+            fontWeight: 700,
+            fontSize: '13px',
+          }}
+        >
+          <span>Download Resume (PDF)</span>
+        </a>
+        {about.portfolioUrl && (
+          <a
+            href={about.portfolioUrl}
+            target="_blank"
+            rel="noreferrer"
+            style={{
+              flex: '1 1 160px',
+              minHeight: '44px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              padding: '10px 16px',
+              borderRadius: '10px',
+              background: 'rgba(255, 255, 255, 0.55)',
+              color: THEME.slate,
+              border: `1.5px solid ${THEME.border}`,
+              textDecoration: 'none',
+              fontFamily: THEME.headingFont,
+              fontWeight: 700,
+              fontSize: '13px',
+            }}
+          >
+            <span>Live Portfolio ↗</span>
+          </a>
+        )}
+      </div>
     </div>
   )
 }
@@ -618,7 +741,7 @@ function ContactPanelContent() {
         {[
           { label: 'GitHub', url: CONTACT.github },
           { label: 'LinkedIn', url: CONTACT.linkedin },
-          { label: 'X / Twitter', url: CONTACT.x },
+          { label: 'Portfolio Website', url: CONTACT.x },
         ].map((link) => (
           <a
             key={link.label}
@@ -671,6 +794,7 @@ export function PortfolioDrawer() {
   }, [])
 
   const handleClose = useCallback(() => {
+    playPanelClose()
     if (playerMode !== 'diving') {
       setPlayerMode?.('exploring')
     }
@@ -711,87 +835,143 @@ export function PortfolioDrawer() {
         padding: isPortraitPhone
           ? '12px 0 0'
           : 'max(8px, env(safe-area-inset-top, 8px)) max(8px, env(safe-area-inset-right, 8px)) max(8px, env(safe-area-inset-bottom, 8px)) max(8px, env(safe-area-inset-left, 8px))',
-        fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        fontFamily: THEME.bodyFont,
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
           width: isPortraitPhone ? '100%' : 'min(540px, 100%)',
-          maxHeight: isPortraitPhone ? '84dvh' : '100%',
-          background: THEME.parchment,
-          color: THEME.slate,
-          border: `2px solid ${THEME.gold}`,
-          borderRadius: isPortraitPhone ? '20px 20px 0 0' : '18px',
-          paddingBottom: isPortraitPhone ? 'env(safe-area-inset-bottom, 0px)' : 0,
-          boxShadow: '0 22px 60px rgba(10, 18, 24, 0.45)',
+          maxHeight: isPortraitPhone ? '85dvh' : '100%',
+          padding: isPortraitPhone ? '0 12px env(safe-area-inset-bottom, 0px)' : '0 12px',
+          boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
-          overflow: 'hidden',
+          transformOrigin: 'top center',
+          animation: 'scrollUnroll 340ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
-        {/* Header */}
+        {/* Top Wooden & Brass Scroll Roller */}
+        <ScrollRoller position="top" />
+
+        {/* Aged Parchment Sheet */}
         <div
           style={{
+            flex: 1,
+            minHeight: 0,
+            background:
+              'linear-gradient(180deg, #E8D2A4 0%, #F7EBCD 10%, #F4E6C6 88%, #E5CA98 100%)',
+            color: THEME.slate,
+            borderLeft: '2px solid #9B6E34',
+            borderRight: '2px solid #9B6E34',
+            boxShadow:
+              'inset 0 18px 22px -14px rgba(84, 52, 18, 0.34), inset 0 -18px 22px -14px rgba(84, 52, 18, 0.34), 0 22px 54px rgba(14, 10, 4, 0.5)',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            padding: '16px 20px',
-            background: THEME.slate,
-            color: THEME.parchment,
-            borderBottom: `2px solid ${THEME.gold}`,
+            flexDirection: 'column',
+            overflow: 'hidden',
+            position: 'relative',
           }}
         >
-          <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: THEME.gold }}>
-              {meta.badge}
-            </div>
-            <h2 style={{ margin: '2px 0 0', fontSize: '20px', fontWeight: 800 }}>{meta.title}</h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Close panel"
+          {/* Antique Scroll Header */}
+          <div
             style={{
-              cursor: 'pointer',
-              width: '44px',
-              height: '44px',
-              borderRadius: '12px',
-              background: 'rgba(251, 244, 228, 0.12)',
-              color: THEME.parchment,
-              border: '1px solid rgba(232, 184, 75, 0.45)',
-              fontSize: '20px',
-              fontWeight: 700,
-              display: 'inline-flex',
+              display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              padding: '14px 20px 12px',
+              borderBottom: '1.5px double rgba(138, 94, 43, 0.58)',
+              background: 'rgba(184, 141, 76, 0.1)',
             }}
           >
-            ×
-          </button>
+            <div>
+              <div
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  fontFamily: THEME.headingFont,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.14em',
+                  color: THEME.goldDeep,
+                }}
+              >
+                {meta.badge}
+              </div>
+              <h2
+                style={{
+                  margin: '2px 0 0',
+                  fontSize: '22px',
+                  fontWeight: 800,
+                  fontFamily: THEME.headingFont,
+                  color: THEME.slate,
+                  letterSpacing: '0.03em',
+                }}
+              >
+                {meta.title}
+              </h2>
+            </div>
+
+            {/* Crimson Wax-Seal Close Button */}
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="Close scroll"
+              style={{
+                cursor: 'pointer',
+                width: '44px',
+                height: '44px',
+                borderRadius: '999px',
+                background: 'radial-gradient(circle at 35% 30%, #C13E31 0%, #7E1D16 78%)',
+                color: '#FFF6E3',
+                border: '2px solid #DFB15B',
+                boxShadow: '0 4px 10px rgba(68, 22, 12, 0.34)',
+                fontSize: '20px',
+                fontWeight: 700,
+                fontFamily: THEME.headingFont,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              ×
+            </button>
+          </div>
+
+          {/* Scrollable Parchment Content */}
+          <div
+            style={{
+              padding: '16px 20px 20px',
+              overflowY: 'auto',
+              flex: 1,
+              fontSize: '15.5px',
+              lineHeight: 1.55,
+            }}
+          >
+            <div
+              style={{
+                border: '1px solid rgba(138, 94, 43, 0.28)',
+                borderRadius: '6px',
+                padding: '14px',
+                background: 'rgba(255, 250, 236, 0.32)',
+              }}
+            >
+              {activePanel.type === 'about' && <AboutPanelContent />}
+              {activePanel.type === 'contact' && <ContactPanelContent />}
+              {activePanel.type === 'project' && (
+                <ProjectPanelContent
+                  projectId={activePanel.projectId}
+                  onSelectProject={(id) => openPanel?.('project', id)}
+                />
+              )}
+              {activePanel.type === 'skills' && <SkillsPanelContent />}
+              {activePanel.type === 'experience' && <ExperiencePanelContent />}
+            </div>
+          </div>
         </div>
 
-        {/* Scrollable Content */}
-        <div
-          style={{
-            padding: '18px 20px 22px',
-            overflowY: 'auto',
-            flex: 1,
-          }}
-        >
-          {activePanel.type === 'about' && <AboutPanelContent />}
-          {activePanel.type === 'contact' && <ContactPanelContent />}
-          {activePanel.type === 'project' && (
-            <ProjectPanelContent
-              projectId={activePanel.projectId}
-              onSelectProject={(id) => openPanel?.('project', id)}
-            />
-          )}
-          {activePanel.type === 'skills' && <SkillsPanelContent />}
-          {activePanel.type === 'experience' && <ExperiencePanelContent />}
-        </div>
+        {/* Bottom Wooden & Brass Scroll Roller */}
+        <ScrollRoller position="bottom" />
       </div>
     </div>
   )

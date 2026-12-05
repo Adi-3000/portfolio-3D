@@ -4,6 +4,12 @@ import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { useWorld } from '../context/WorldContext.jsx'
 import { PROJECTS } from '../data/portfolioData.js'
+import {
+  playFishBite,
+  playFishCast,
+  playFishCatch,
+  playFishEscape,
+} from '../utils/soundEffects.js'
 
 // Cast landing spot in the expanded turquoise bay (in front of pier)
 const BOBBER_TARGET_X = 8.6
@@ -231,6 +237,7 @@ export function FishingMiniGame() {
       setShowBiteAlert(false)
       setPhase('casting')
       setPlayerMode('fishing')
+      playFishCast()
     }
 
     window.addEventListener('start-fishing', onStartFishing)
@@ -337,6 +344,7 @@ export function FishingMiniGame() {
         phaseTimeRef.current = 0
         setShowBiteAlert(true)
         setPhase('biting')
+        playFishBite()
       }
     } else if (currentPhase === 'biting') {
       s.bobberX = BOBBER_TARGET_X + Math.sin(elapsed * 24) * 0.04
@@ -420,6 +428,7 @@ export function FishingMiniGame() {
         phaseTimeRef.current = 0
         setShowBiteAlert(false)
         setPhase('lost')
+        playFishEscape()
         return
       }
 
@@ -466,6 +475,7 @@ export function FishingMiniGame() {
         phaseTimeRef.current = 0
         setShowBiteAlert(false)
         setPhase('caught')
+        playFishCatch()
       }
     } else if (currentPhase === 'lost') {
       const p = clamp(t / 1.15, 0, 1)

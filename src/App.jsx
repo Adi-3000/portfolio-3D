@@ -1,18 +1,23 @@
+import { Suspense, lazy } from 'react'
 import { WorldProvider, useWorld } from './context/WorldContext.jsx'
 import { PortfolioWorld } from './game/PortfolioWorld.jsx'
 import { HUD } from './components/HUD.jsx'
 import { DiveOverlay } from './components/DiveOverlay.jsx'
 import { PortfolioDrawer } from './components/PortfolioDrawer.jsx'
 import { MobileControls } from './components/MobileControls.jsx'
-import AssetShowcase from './models/AssetShowcase.jsx'
+import { LoadingScreen } from './components/LoadingScreen.jsx'
+
+const AssetShowcase = lazy(() => import('./models/AssetShowcase.jsx'))
 
 function PortfolioShell() {
-  const { showAssetShowcase, setShowAssetShowcase } = useWorld()
+  const { showAssetShowcase, setShowAssetShowcase, worldReady } = useWorld()
 
   if (showAssetShowcase) {
     return (
-      <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden' }}>
-        <AssetShowcase />
+      <div style={{ position: 'relative', width: '100vw', height: '100dvh', overflow: 'hidden' }}>
+        <Suspense fallback={<LoadingScreen ready={false} />}>
+          <AssetShowcase />
+        </Suspense>
         <button
           type="button"
           onClick={() => setShowAssetShowcase(false)}
@@ -46,6 +51,7 @@ function PortfolioShell() {
       <MobileControls />
       <DiveOverlay />
       <PortfolioDrawer />
+      <LoadingScreen ready={worldReady} />
     </div>
   )
 }

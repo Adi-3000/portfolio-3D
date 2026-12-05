@@ -6,7 +6,10 @@ import {
   getTerrainHeight,
   resolveWorldCollision,
   isOutsideIsland,
+  isOnBridge,
+  isOnPier,
 } from './worldColliders.js';
+import { playStep, playJump, playLand, playGlideOpen } from '../utils/soundEffects.js';
 
 const RESPAWN_POS = { x: 1.95, y: 0, z: 1.85, rotY: -0.55 };
 const CAMPFIRE_SIT_POS = {
@@ -35,9 +38,30 @@ export function PlayerController({ pettingActive = false }) {
     setPlayerMode,
     activePanel,
     closePanel,
+    timeOfDay,
   } = useWorld();
 
   const heroGroupRef = useRef(null);
+  const shadowBlobRef = useRef(null);
+  const shadowMatRef = useRef(null);
+  const wasGroundedRef = useRef(true);
+  const dustMeshRefs = useRef([]);
+  const dustCursorRef = useRef(0);
+  const dustPoolRef = useRef(
+    Array.from({ length: 8 }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      life: 0,
+      maxLife: 0.45,
+      scale: 0.16,
+    }))
+  );
+  const stepTimerRef = useRef(0);
   const keysRef = useRef({
     forward: false,
     backward: false,
@@ -141,6 +165,7 @@ export function PlayerController({ pettingActive = false }) {
 
     if (playerMode === 'diving') {
       if (hero) hero.visible = false;
+      if (shadowBlobRef.current) shadowBlobRef.current.visible = false;
       spaceJustPressedRef.current = false;
       return;
     }
@@ -212,6 +237,7 @@ export function PlayerController({ pettingActive = false }) {
         pos.vy = 7.4;
         pos.grounded = false;
         airTimeRef.current = 0;
+        playJump();
       }
     }
     spaceJustPressedRef.current = false;
@@ -233,6 +259,7 @@ export function PlayerController({ pettingActive = false }) {
 
     if (isGliding !== wasGlidingRef.current) {
       wasGlidingRef.current = isGliding;
+      if (isGliding) playGlideOpen();
       setPlayerMode(isGliding ? 'gliding' : 'exploring');
     }
 
@@ -273,9 +300,12 @@ export function PlayerController({ pettingActive = false }) {
     const nextY = pos.y + pos.vy * dt;
 
     const terrainHere = getTerrainHeight(nextX, nextZ);
-    const airborneAboveGround = !pos.grounded && nextY > terrainHere + 0.45;
+    const airborneHeight = Math.max(0, pos.y - terrainHere);
+    const airborneAboveGround = !pos.grounded && airborneHeight > 0.35;
     const resolved = resolveWorldCollision(nextX, nextZ, 0.35, {
       allowWaterAndEdge: isGliding || airborneAboveGround,
+      airborneHeight,
+      isGliding,
     });
 
     pos.x = resolved.x;
@@ -283,6 +313,7 @@ export function PlayerController({ pettingActive = false }) {
 
     const outside = isOutsideIsland(pos.x, pos.z);
     const groundY = outside ? -10 : getTerrainHeight(pos.x, pos.z);
+    const prevVy = pos.vy;
 
     if (nextY <= groundY && pos.vy <= 0 && !outside) {
       pos.y = groundY;
@@ -292,6 +323,31 @@ export function PlayerController({ pettingActive = false }) {
       pos.y = nextY;
       pos.grounded = false;
     }
+
+    // Landing sound + dust ring on touchdown from jump or glide
+    if (!wasGroundedRef.current && pos.grounded && prevVy < -0.9) {
+      playLand(isOnBridge(pos.x, pos.z) || isOnPier(pos.x, pos.z));
+      if (prevVy < -1.2) {
+        const pool = dustPoolRef.current;
+        for (let k = 0; k < 4; k++) {
+          const idx = dustCursorRef.current % pool.length;
+          dustCursorRef.current += 1;
+          const p = pool[idx];
+          const ang = (k / 4) * Math.PI * 2 + 0.4;
+          p.active = true;
+          p.x = pos.x + Math.cos(ang) * 0.18;
+          p.y = groundY + 0.08;
+          p.z = pos.z + Math.sin(ang) * 0.18;
+          p.vx = Math.cos(ang) * 1.1;
+          p.vy = 0.55;
+          p.vz = Math.sin(ang) * 1.1;
+          p.life = 0;
+          p.maxLife = 0.42;
+          p.scale = 0.22;
+        }
+      }
+    }
+    wasGroundedRef.current = pos.grounded;
 
     // 6. Respawn if fallen off island edge
     if (pos.y < -3.5) {
@@ -317,10 +373,84 @@ export function PlayerController({ pettingActive = false }) {
       pos.rotY = lerpAngle(pos.rotY, targetRot, 1 - Math.exp(-12.0 * dt));
     }
 
-    // 8. Sync Three.js group transform (zero allocation)
+    // 8. Sync Three.js group transform + grounded drop-shadow blob (zero allocation)
     if (hero) {
       hero.position.set(pos.x, pos.y, pos.z);
       hero.rotation.y = pos.rotY;
+    }
+
+    if (shadowBlobRef.current && shadowMatRef.current) {
+      if (outside) {
+        shadowBlobRef.current.visible = false;
+      } else {
+        const alt = Math.max(0, pos.y - groundY);
+        const nightFade = timeOfDay === 'twilight' ? 0.18 : 1.0;
+        const altFade = Math.max(0, 1 - alt * 0.42);
+        const op = 0.34 * nightFade * altFade;
+        if (op < 0.025) {
+          shadowBlobRef.current.visible = false;
+        } else {
+          shadowBlobRef.current.visible = true;
+          const sScale = Math.max(0.32, 1 - alt * 0.085);
+          shadowBlobRef.current.position.set(pos.x, groundY + 0.025, pos.z);
+          shadowBlobRef.current.scale.set(sScale, sScale, 1);
+          shadowMatRef.current.opacity = op;
+        }
+      }
+    }
+
+    // Subtle footstep audio + sprint dust puffs when grounded & moving
+    if (pos.grounded && speedSq > 0.65) {
+      stepTimerRef.current += dt * (isSprinting ? 1.3 : 1.0);
+      if (stepTimerRef.current >= 0.32) {
+        stepTimerRef.current = 0;
+        playStep(isOnBridge(pos.x, pos.z) || isOnPier(pos.x, pos.z));
+        if (isSprinting) {
+          const pool = dustPoolRef.current;
+          const idx = dustCursorRef.current % pool.length;
+          dustCursorRef.current += 1;
+          const p = pool[idx];
+          p.active = true;
+          p.x = pos.x;
+          p.y = groundY + 0.08;
+          p.z = pos.z;
+          p.vx = -pos.vx * 0.12;
+          p.vy = 0.45;
+          p.vz = -pos.vz * 0.12;
+          p.life = 0;
+          p.maxLife = 0.36;
+          p.scale = 0.16;
+        }
+      }
+    } else {
+      stepTimerRef.current = 0.24;
+    }
+
+    // Update dust puff pool (zero allocations)
+    const pool = dustPoolRef.current;
+    for (let i = 0; i < pool.length; i++) {
+      const p = pool[i];
+      const mesh = dustMeshRefs.current[i];
+      if (!mesh) continue;
+      if (!p.active) {
+        mesh.visible = false;
+        continue;
+      }
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        p.active = false;
+        mesh.visible = false;
+        continue;
+      }
+      const prog = p.life / p.maxLife;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.vy *= 0.94;
+      const s = p.scale * (1 + prog * 1.1) * (1 - prog * 0.7);
+      mesh.visible = true;
+      mesh.position.set(p.x, p.y, p.z);
+      mesh.scale.setScalar(Math.max(0.01, s));
     }
 
     // 9. Discrete pose transition (only updates React state on change)
@@ -342,20 +472,50 @@ export function PlayerController({ pettingActive = false }) {
   const isGlidingPose = animPose === 'gliding';
 
   return (
-    <group
-      ref={heroGroupRef}
-      position={[
-        playerPosRef.current.x,
-        playerPosRef.current.y,
-        playerPosRef.current.z,
-      ]}
-      rotation={[0, playerPosRef.current.rotY, 0]}
-    >
-      <ExplorerHero
-        pose={animPose}
-        showGlider={true}
-        gliderState={isGlidingPose ? 'deployed' : 'collapsed'}
-      />
-    </group>
+    <>
+      <group
+        ref={heroGroupRef}
+        position={[
+          playerPosRef.current.x,
+          playerPosRef.current.y,
+          playerPosRef.current.z,
+        ]}
+        rotation={[0, playerPosRef.current.rotY, 0]}
+      >
+        <ExplorerHero
+          pose={animPose}
+          showGlider={true}
+          gliderState={isGlidingPose ? 'deployed' : 'collapsed'}
+        />
+      </group>
+      {/* Grounded contact shadow blob for crisp depth perception while jumping/gliding */}
+      <mesh
+        ref={shadowBlobRef}
+        position={[playerPosRef.current.x, playerPosRef.current.y + 0.025, playerPosRef.current.z]}
+        rotation={[-Math.PI / 2, 0, 0]}
+      >
+        <circleGeometry args={[0.36, 16]} />
+        <meshBasicMaterial
+          ref={shadowMatRef}
+          color="#1D2B18"
+          transparent
+          opacity={0.34}
+          depthWrite={false}
+        />
+      </mesh>
+      {/* Pre-allocated landing & sprint dust puff pool */}
+      {dustPoolRef.current.map((_, idx) => (
+        <mesh
+          key={`dust-${idx}`}
+          ref={(el) => {
+            dustMeshRefs.current[idx] = el;
+          }}
+          visible={false}
+        >
+          <sphereGeometry args={[1, 8, 6]} />
+          <meshBasicMaterial color="#F2ECD8" transparent opacity={0.52} depthWrite={false} />
+        </mesh>
+      ))}
+    </>
   );
 }
