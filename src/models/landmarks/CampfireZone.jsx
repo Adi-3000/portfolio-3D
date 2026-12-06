@@ -1583,6 +1583,7 @@ export function CampfireZone({ isLit = true, children, ...props }) {
   const fireLightRef = useRef();
   const emberMatRefs = useRef([]);
   const fireLogMatRefs = useRef([]);
+  const smokeRefs = useRef([]);
   const emberBedMatRef = useRef();
 
   const {
@@ -1596,23 +1597,40 @@ export function CampfireZone({ isLit = true, children, ...props }) {
     emberBedMap,
     stoneGeos,
     flameGeo,
+    smokeTex,
   } = useMemo(
-    () => ({
-      clearingMap: getCampfireClearingTexture(),
-      clearingBump: getCampfireClearingBumpTexture(),
-      sootStoneMap: getMossyStoneTexture('soot', 1, 1),
-      stoneBump: getStoneBumpTexture(1, 1),
-      mossMap: getFoliageLeafTexture('#65AE44'),
-      barkMap: getWoodPlankTexture('bark', 1, 1),
-      barkBump: getWoodBumpTexture('bark', 1, 1),
-      emberBedMap: getCrackedEmberTexture(),
-      stoneGeos: [
-        getRiverStoneGeometry(0),
-        getRiverStoneGeometry(1),
-        getRiverStoneGeometry(2),
-      ],
-      flameGeo: getFlameTongueGeometry(),
-    }),
+    () => {
+      const sCanvas = document.createElement('canvas');
+      sCanvas.width = 64;
+      sCanvas.height = 64;
+      const sCtx = sCanvas.getContext('2d');
+      const g = sCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      g.addColorStop(0.45, 'rgba(245, 240, 234, 0.45)');
+      g.addColorStop(1, 'rgba(245, 240, 234, 0)');
+      sCtx.fillStyle = g;
+      sCtx.fillRect(0, 0, 64, 64);
+      const sTex = new THREE.CanvasTexture(sCanvas);
+      sTex.needsUpdate = true;
+
+      return {
+        clearingMap: getCampfireClearingTexture(),
+        clearingBump: getCampfireClearingBumpTexture(),
+        sootStoneMap: getMossyStoneTexture('soot', 1, 1),
+        stoneBump: getStoneBumpTexture(1, 1),
+        mossMap: getFoliageLeafTexture('#65AE44'),
+        barkMap: getWoodPlankTexture('bark', 1, 1),
+        barkBump: getWoodBumpTexture('bark', 1, 1),
+        emberBedMap: getCrackedEmberTexture(),
+        stoneGeos: [
+          getRiverStoneGeometry(0),
+          getRiverStoneGeometry(1),
+          getRiverStoneGeometry(2),
+        ],
+        flameGeo: getFlameTongueGeometry(),
+        smokeTex: sTex,
+      };
+    },
     []
   );
 
@@ -1676,6 +1694,26 @@ export function CampfireZone({ isLit = true, children, ...props }) {
       spark.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
       const fadeScale = cfg.scale * Math.sin(life * Math.PI);
       spark.scale.setScalar(Math.max(0.001, fadeScale));
+    }
+
+    // Soft rising campfire smoke wisps
+    for (let i = 0; i < 6; i++) {
+      const sm = smokeRefs.current[i];
+      if (!sm) continue;
+      if (!isLit) {
+        sm.visible = false;
+        continue;
+      }
+      sm.visible = true;
+      const life = (t * 0.24 + i / 6) % 1.0;
+      sm.position.set(
+        Math.sin(t * 0.8 + i * 1.3) * 0.14 + life * 0.26,
+        1.1 + life * 2.3,
+        Math.cos(t * 0.7 + i * 1.7) * 0.12
+      );
+      const s = 0.28 + Math.sin(life * Math.PI) * 0.42;
+      sm.scale.set(s, s, 1);
+      sm.material.opacity = Math.sin(life * Math.PI) * 0.24;
     }
 
     // Pulsing ember coals
@@ -1961,6 +1999,19 @@ export function CampfireZone({ isLit = true, children, ...props }) {
             <meshStandardMaterial color="#F2F8E8" map={mossMap} roughness={0.84} metalness={0} />
           </mesh>
         </group>
+      ))}
+
+      {/* Soft radial-gradient billboarded campfire smoke wisps */}
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <sprite
+          key={`smoke-${i}`}
+          ref={(el) => {
+            smokeRefs.current[i] = el;
+          }}
+          visible={isLit}
+        >
+          <spriteMaterial map={smokeTex} color="#F2ECE4" transparent opacity={0.22} depthWrite={false} />
+        </sprite>
       ))}
 
       {children}

@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { useWorld } from '../context/WorldContext.jsx'
 import { isTouchDevice } from '../utils/fullscreenLandscape.js'
 import { initAudioUnlockListeners, updateAmbientAudio } from '../utils/soundEffects.js'
+import { MeadowBunny } from '../models/characters/CompanionsAndFauna.jsx'
 import {
   SOLAR_CYCLE_DURATION_SEC,
   createSolarSample,
@@ -181,8 +182,16 @@ function TwilightLanternPools() {
 
 const _lightingSample = createSolarSample()
 
+const _diveBgColor = new THREE.Color('#031828')
+const _diveFogColor = new THREE.Color('#042034')
+const _diveAmbColor = new THREE.Color('#1B6C8C')
+const _diveHemiSky = new THREE.Color('#1E82A8')
+const _diveHemiGround = new THREE.Color('#041420')
+const _diveSunColor = new THREE.Color('#5AC4E8')
+const _diveRimColor = new THREE.Color('#2EC4E6')
+
 function DayNightLighting({ isMobile = false }) {
-  const { solarPhaseRef, solarTargetRef, worldReady, setTimeOfDay } = useWorld()
+  const { solarPhaseRef, solarTargetRef, worldReady, setTimeOfDay, playerMode } = useWorld()
   const ambRef = useRef(null)
   const hemiRef = useRef(null)
   const sunRef = useRef(null)
@@ -214,11 +223,41 @@ function DayNightLighting({ isMobile = false }) {
       setTimeOfDay(nextLabel)
     }
 
+    if (playerMode === 'diving') {
+      if (scene.background && scene.background.isColor) {
+        scene.background.copy(_diveBgColor)
+      }
+      if (scene.fog) {
+        if (scene.fog.color) scene.fog.color.copy(_diveFogColor)
+        scene.fog.density = 0.068
+      }
+      gl.toneMappingExposure = 0.92
+      if (ambRef.current) {
+        ambRef.current.color.copy(_diveAmbColor)
+        ambRef.current.intensity = 0.25
+      }
+      if (hemiRef.current) {
+        hemiRef.current.color.copy(_diveHemiSky)
+        hemiRef.current.groundColor.copy(_diveHemiGround)
+        hemiRef.current.intensity = 0.35
+      }
+      if (sunRef.current) {
+        sunRef.current.color.copy(_diveSunColor)
+        sunRef.current.intensity = 0.45
+      }
+      if (rimRef.current) {
+        rimRef.current.color.copy(_diveRimColor)
+        rimRef.current.intensity = 0.35
+      }
+      return
+    }
+
     if (scene.background && scene.background.isColor) {
       scene.background.copy(sample.bg)
     }
-    if (scene.fog && scene.fog.color) {
-      scene.fog.color.copy(sample.fog)
+    if (scene.fog) {
+      if (scene.fog.color) scene.fog.color.copy(sample.fog)
+      scene.fog.density = 0.0022
     }
     gl.toneMappingExposure = sample.exposure
 
@@ -271,6 +310,7 @@ function DayNightLighting({ isMobile = false }) {
         shadow-camera-bottom={-30}
         shadow-bias={-0.0005}
         shadow-normalBias={0.03}
+        shadow-radius={3}
       />
       <directionalLight ref={rimRef} position={[-32, 22, -32]} intensity={0.75} color="#b8e2ff" />
     </>
@@ -342,7 +382,6 @@ export function PortfolioWorld() {
     playerPosRef,
     walkTargetRef,
     playerMode,
-    diveDepth,
     activePanel,
     incrementEggs,
     setWorldReady,
@@ -390,7 +429,7 @@ export function PortfolioWorld() {
 
         <IsometricCamera />
         <SkyAndFloatingIslands
-          sunRayIntensity={0.28}
+          sunRayIntensity={0.14}
           showClouds
           showFloatingIslands
           showBirds={!isTwilight}
@@ -414,6 +453,9 @@ export function PortfolioWorld() {
           playerPosRef={playerPosRef}
           isPetted={pettingActive}
         />
+        <MeadowBunny position={[-9.5, 0, 7.6]} color="#F5EDE0" phaseOffset={0.4} hopRadius={0.85} />
+        <MeadowBunny position={[-8.4, 0, -8.8]} color="#E6D2B8" phaseOffset={2.1} hopRadius={0.85} />
+        <MeadowBunny position={[16.8, 0, -4.4]} color="#FFF9F0" phaseOffset={3.8} hopRadius={0.8} />
         <CropFarmZone
           position={[-14.2, 0, 3.2]}
           rotation={[0, 0.18, 0]}
@@ -427,27 +469,27 @@ export function PortfolioWorld() {
         />
         <RuneShrineZone position={[-13.0, 0.7, -12.5]} rotation={[0, 0.25, 0]} scale={1.22} />
         <LookoutTowerZone position={[13.2, 2.6, -13.0]} rotation={[0, -0.35, 0]} scale={1.2} />
-        <FishingAndDiveZone position={[8.2, 0, 14.8]} viewMode="both" divingDepth={diveDepth} />
+        <FishingAndDiveZone position={[8.2, 0, 14.8]} viewMode="both" isDiving={playerMode === 'diving'} />
 
         {!isTwilight && (
           <>
             <BirdFlock
-              position={[8.0, 8.8, 13.5]}
+              position={[8.0, 14.5, 13.5]}
               count={5}
               variant="seagull"
-              radiusX={7.5}
-              radiusZ={6.0}
+              radiusX={9.5}
+              radiusZ={7.5}
               verticalAmp={0.9}
               speed={0.4}
               figureEight
               birdScale={1.15}
             />
             <BirdFlock
-              position={[-4.5, 10.2, -5.5]}
+              position={[-4.5, 16.0, -5.5]}
               count={6}
               variant="songbird"
-              radiusX={9.5}
-              radiusZ={7.5}
+              radiusX={11.0}
+              radiusZ={8.5}
               verticalAmp={1.0}
               speed={0.46}
               figureEight={false}
@@ -463,6 +505,17 @@ export function PortfolioWorld() {
         <UnderwaterDiveController />
         <AmbientAudioController />
       </Canvas>
+      {/* Subtle warm golden-hour atmospheric edge vignette */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          background:
+            'radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 62%, rgba(28, 16, 6, 0.16) 100%)',
+        }}
+      />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { memo, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
@@ -37,17 +37,16 @@ function getGodRayTexture() {
   ctx.fillStyle = vGrad
   ctx.fillRect(0, 0, 128, 256)
 
-  // Soft vertical ray streaks
+  // Soft single diffused sunbeam gradient (no hard vertical bars)
   ctx.globalCompositeOperation = 'source-atop'
-  for (let i = 0; i < 6; i++) {
-    const x = 14 + i * 20
-    const g = ctx.createLinearGradient(x - 10, 0, x + 10, 0)
-    g.addColorStop(0, 'rgba(255,255,255,0.25)')
-    g.addColorStop(0.5, 'rgba(255,255,255,1.0)')
-    g.addColorStop(1, 'rgba(255,255,255,0.25)')
-    ctx.fillStyle = g
-    ctx.fillRect(x - 10, 0, 20, 256)
-  }
+  const hGrad = ctx.createLinearGradient(0, 0, 128, 0)
+  hGrad.addColorStop(0.0, 'rgba(255,255,255,0.0)')
+  hGrad.addColorStop(0.25, 'rgba(255,255,255,0.55)')
+  hGrad.addColorStop(0.5, 'rgba(255,255,255,1.0)')
+  hGrad.addColorStop(0.75, 'rgba(255,255,255,0.55)')
+  hGrad.addColorStop(1.0, 'rgba(255,255,255,0.0)')
+  ctx.fillStyle = hGrad
+  ctx.fillRect(0, 0, 128, 256)
 
   const tex = new THREE.CanvasTexture(canvas)
   tex.wrapS = THREE.RepeatWrapping
@@ -59,7 +58,7 @@ function getGodRayTexture() {
 }
 
 function getDepthWallTexture(shallow = false) {
-  const key = shallow ? 'depthWallShallow' : 'depthWallDeep'
+  const key = shallow ? 'depthWallShallowV2' : 'depthWallDeepV2'
   if (_localTexCache.has(key)) return _localTexCache.get(key)
   const canvas = document.createElement('canvas')
   canvas.width = 64
@@ -79,17 +78,6 @@ function getDepthWallTexture(shallow = false) {
   }
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, 64, 256)
-
-  // Subtle caustic light streaks near top of cutaway wall
-  ctx.fillStyle = 'rgba(200, 254, 255, 0.22)'
-  for (let i = 0; i < 6; i++) {
-    ctx.beginPath()
-    ctx.moveTo(6 + i * 10, 0)
-    ctx.lineTo(14 + i * 10, 0)
-    ctx.lineTo(2 + i * 10, 95)
-    ctx.closePath()
-    ctx.fill()
-  }
 
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
@@ -153,6 +141,62 @@ const BAY_EXPANDED_WIDTH = 14.8
 const BAY_EXPANDED_DEPTH = 11.8
 const BAY_OFFSET_X = 1.6
 const BAY_OFFSET_Z = 1.3
+
+// Shared wave height + slope helper so WaterSurface vertices and floating lily pads stay 100% synced
+function sampleBayWave(x, y, t, depth = BAY_EXPANDED_DEPTH) {
+  const shoreTaper = Math.min(1, Math.max(0.32, (depth * 0.5 - y) / 1.8))
+  const amp = 0.13 * shoreTaper
+
+  const ph1 = x * 0.62 - y * 0.48 + t * 1.55
+  const ph2 = y * 0.95 - t * 1.18
+  const ph3 = (x + y) * 0.58 + t * 2.0
+
+  const h = (Math.sin(ph1) * 0.55 + Math.cos(ph2) * 0.30 + Math.sin(ph3) * 0.18) * amp
+  const dhdx = (Math.cos(ph1) * 0.55 * 0.62 + Math.cos(ph3) * 0.18 * 0.58) * amp
+  const dhdy = (Math.cos(ph1) * 0.55 * -0.48 - Math.sin(ph2) * 0.30 * 0.95 + Math.cos(ph3) * 0.18 * 0.58) * amp
+  return { h, dhdx, dhdy }
+}
+
+// Soft organic water-surface ripple texture (replaces harsh geometric hex lines on the ocean top)
+function createSoftOceanRippleTexture(repX = 4, repY = 4) {
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+
+  ctx.fillStyle = '#8ccfe0'
+  ctx.fillRect(0, 0, size, size)
+
+  // Soft overlapping organic wave dappled highlights
+  for (let i = 0; i < 42; i++) {
+    const cx = ((i * 73) % size)
+    const cy = ((i * 137) % size)
+    const rx = 28 + (i % 5) * 10
+    const ry = 14 + (i % 4) * 6
+    const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx)
+    grad.addColorStop(0, i % 2 === 0 ? 'rgba(235, 252, 255, 0.24)' : 'rgba(55, 165, 195, 0.20)')
+    grad.addColorStop(1, 'rgba(140, 207, 224, 0)')
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate((i % 7) * 0.22)
+    ctx.scale(1, ry / rx)
+    ctx.translate(-cx, -cy)
+    ctx.fillStyle = grad
+    ctx.beginPath()
+    ctx.arc(cx, cy, rx, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(repX, repY)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.needsUpdate = true
+  return tex
+}
 
 // ---------------------------------------------------------------------------
 // ProjectFish — Stylized swimming fish with glowing fin & holographic emblem rings
@@ -775,36 +819,33 @@ function ShorelineEdge() {
 
   const rocks = useMemo(
     () => [
-      // NW corner & North (-Z) shoreline boulders
-      { pos: [-5.5, -0.1, -4.05], scale: [0.82, 0.54, 0.72], rot: [0.08, 0.25, 0.04], dark: true },
-      { pos: [-4.7, -0.1, -3.8], scale: [0.85, 0.55, 0.72], rot: [0.1, 0.4, 0.05], dark: false },
-      { pos: [-3.8, -0.15, -4.1], scale: [0.65, 0.42, 0.58], rot: [0, -0.3, 0.1], dark: true },
-      { pos: [-2.6, -0.22, -4.2], scale: [0.5, 0.35, 0.45], rot: [0.1, 0.9, 0], dark: false },
-      { pos: [1.5, -0.18, -4.15], scale: [0.6, 0.4, 0.5], rot: [0, 0.5, -0.1], dark: false },
-      { pos: [2.7, -0.08, -3.95], scale: [0.95, 0.62, 0.82], rot: [0.05, -0.6, 0], dark: true },
-      { pos: [3.8, -0.15, -3.8], scale: [0.72, 0.45, 0.68], rot: [-0.1, 0.3, 0.08], dark: false },
-      { pos: [4.8, -0.25, -3.5], scale: [0.55, 0.36, 0.52], rot: [0.2, 1.1, 0], dark: true },
-      { pos: [6.0, -0.14, -4.05], scale: [0.78, 0.48, 0.65], rot: [0.08, -0.4, 0.05], dark: false },
-      { pos: [7.2, -0.1, -4.12], scale: [0.9, 0.56, 0.74], rot: [-0.05, 0.7, 0], dark: true },
-      { pos: [7.9, -0.2, -4.05], scale: [0.62, 0.4, 0.55], rot: [0.12, -0.8, 0.06], dark: false },
-      // West (-X) shoreline boulders along full 11.6m wall
-      { pos: [-5.48, -0.14, -2.55], scale: [0.68, 0.44, 0.74], rot: [0.06, 0.85, -0.04], dark: false },
-      { pos: [-5.35, -0.22, -1.15], scale: [0.52, 0.36, 0.58], rot: [-0.08, 0.2, 0.1], dark: true },
-      { pos: [-5.45, -0.11, 0.65], scale: [0.76, 0.5, 0.84], rot: [0.05, -0.5, 0.04], dark: false },
-      { pos: [-5.52, -0.18, 2.35], scale: [0.62, 0.42, 0.68], rot: [0.1, 1.2, -0.05], dark: true },
-      { pos: [-5.42, -0.13, 4.15], scale: [0.74, 0.48, 0.78], rot: [-0.06, 0.45, 0.08], dark: false },
-      { pos: [-5.5, -0.17, 5.95], scale: [0.64, 0.42, 0.7], rot: [0.08, -0.7, 0.04], dark: true },
+      // Organic clustered coastal rocks (varied sizes, natural gaps, clear of stream mouth x = -4.9)
+      { pos: [-5.72, -0.18, -3.55], scale: [0.55, 0.34, 0.48], rot: [0.08, 0.25, 0.04], dark: true },
+      { pos: [-3.35, -0.22, -4.18], scale: [0.46, 0.28, 0.42], rot: [0, -0.3, 0.1], dark: true },
+      { pos: [-2.85, -0.14, -4.08], scale: [0.72, 0.44, 0.58], rot: [0.1, 0.9, 0], dark: false },
+      { pos: [1.65, -0.18, -4.12], scale: [0.64, 0.38, 0.54], rot: [0, 0.5, -0.1], dark: false },
+      { pos: [2.35, -0.24, -4.02], scale: [0.42, 0.26, 0.38], rot: [0.12, -0.2, 0.08], dark: true },
+      { pos: [3.2, -0.10, -3.92], scale: [1.05, 0.64, 0.86], rot: [0.05, -0.6, 0], dark: true },
+      { pos: [3.95, -0.22, -3.76], scale: [0.48, 0.30, 0.44], rot: [-0.1, 0.3, 0.08], dark: false },
+      { pos: [6.15, -0.14, -4.08], scale: [0.88, 0.52, 0.70], rot: [0.08, -0.4, 0.05], dark: false },
+      { pos: [6.85, -0.22, -4.02], scale: [0.46, 0.28, 0.42], rot: [-0.05, 0.7, 0], dark: true },
+      { pos: [7.85, -0.16, -4.05], scale: [0.68, 0.42, 0.58], rot: [0.12, -0.8, 0.06], dark: false },
+      // West (-X) clustered shoreline rocks
+      { pos: [-5.52, -0.14, -1.85], scale: [0.78, 0.46, 0.82], rot: [0.06, 0.85, -0.04], dark: false },
+      { pos: [-5.42, -0.24, -1.15], scale: [0.44, 0.28, 0.48], rot: [-0.08, 0.2, 0.1], dark: true },
+      { pos: [-5.48, -0.12, 1.45], scale: [0.82, 0.50, 0.88], rot: [0.05, -0.5, 0.04], dark: false },
+      { pos: [-5.52, -0.22, 2.25], scale: [0.48, 0.30, 0.52], rot: [0.1, 1.2, -0.05], dark: true },
+      { pos: [-5.45, -0.15, 5.25], scale: [0.74, 0.44, 0.78], rot: [0.08, -0.7, 0.04], dark: true },
     ],
     []
   )
 
   const reeds = useMemo(
     () => [
-      // North (-Z) shoreline reeds
-      [-5.25, -4.02, 0.86, 0.12],
-      [-4.35, -3.95, 0.88, 0.15],
-      [-4.15, -4.08, 0.98, -0.1],
-      [-3.95, -3.88, 0.74, 0.25],
+      // North (-Z) shoreline reeds (clear of waterwheel at x = -4.9)
+      [-5.55, -3.52, 0.86, 0.12],
+      [-3.15, -4.05, 0.88, 0.15],
+      [-2.95, -4.15, 0.98, -0.1],
       [-2.35, -4.15, 0.8, -0.2],
       [1.85, -4.08, 0.9, 0.1],
       [2.1, -4.18, 1.0, -0.15],
@@ -858,9 +899,13 @@ function ShorelineEdge() {
     if (lilyPadsRef.current) {
       const pads = lilyPadsRef.current.children
       for (let i = 0; i < pads.length; i++) {
-        const phase = lilyPads[i].phase
-        pads[i].position.y = -0.334 + Math.sin(t * 1.6 + phase) * 0.01
-        pads[i].rotation.z = Math.sin(t * 1.2 + phase) * 0.04
+        const lp = lilyPads[i]
+        const bx = lp.pos[0] - BAY_OFFSET_X
+        const by = -(lp.pos[2] - BAY_OFFSET_Z)
+        const wave = sampleBayWave(bx, by, t)
+        pads[i].position.y = -0.312 + wave.h
+        pads[i].rotation.x = wave.dhdy * 1.4
+        pads[i].rotation.z = -wave.dhdx * 1.4 + Math.sin(t * 1.2 + lp.phase) * 0.025
       }
     }
   })
@@ -938,14 +983,25 @@ function ShorelineEdge() {
 
 function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }) {
   const surfaceGeoRef = useRef(null)
-  const foamMatRef = useRef(null)
+  const foamNorthRef = useRef(null)
+  const foamWestRef = useRef(null)
+  const foamMatNorthRef = useRef(null)
+  const foamMatWestRef = useRef(null)
   const shimmerRef = useRef(null)
 
-  const segX = 18
-  const segZ = 14
+  const segX = 32
+  const segZ = 24
 
   const causticsTex = useMemo(() => {
-    const tex = getWaterCausticsTexture(3, 3).clone()
+    const tex = getWaterCausticsTexture(7, 6).clone()
+    tex.needsUpdate = true
+    return tex
+  }, [])
+
+  const rippleBumpTex = useMemo(() => createSoftOceanRippleTexture(5, 4), [])
+
+  const shimmerTex = useMemo(() => {
+    const tex = getWaterCausticsTexture(5, 4).clone()
     tex.needsUpdate = true
     return tex
   }, [])
@@ -962,11 +1018,32 @@ function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }
     return tex
   }, [])
 
-  // Pre-store base XY coords on plane geometry so useFrame mutates Z without allocations
+  // Soft 1D fade on BOTH edges of shoreline foam strip so it never shows a sharp line
+  const shoreFoamAlphaTex = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 4
+    c.height = 64
+    const ctx = c.getContext('2d')
+    const g = ctx.createLinearGradient(0, 0, 0, 64)
+    g.addColorStop(0.0, '#000000')
+    g.addColorStop(0.25, '#999999')
+    g.addColorStop(0.55, '#555555')
+    g.addColorStop(1.0, '#000000')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 4, 64)
+    const tex = new THREE.CanvasTexture(c)
+    tex.wrapS = THREE.ClampToEdgeWrapping
+    tex.wrapT = THREE.ClampToEdgeWrapping
+    tex.needsUpdate = true
+    return tex
+  }, [])
+
+  // Pre-store base XY coords and color buffer on plane geometry so useFrame mutates Z & crest colors without allocations
   const baseGrid = useMemo(() => {
     const count = (segX + 1) * (segZ + 1)
     const bx = new Float32Array(count)
     const by = new Float32Array(count)
+    const colors = new Float32Array(count * 3)
     for (let iz = 0; iz <= segZ; iz++) {
       const py = (0.5 - iz / segZ) * depth // plane local +Y maps to world -Z after -PI/2 X rotation
       for (let ix = 0; ix <= segX; ix++) {
@@ -974,117 +1051,141 @@ function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }
         const idx = iz * (segX + 1) + ix
         bx[idx] = px
         by[idx] = py
+        colors[idx * 3] = 0.35
+        colors[idx * 3 + 1] = 0.88
+        colors[idx * 3 + 2] = 0.95
       }
     }
-    return { bx, by, count }
+    return { bx, by, colors, count }
   }, [width, depth])
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
 
-    // Scroll caustics & shoreline foam UVs smoothly (zero allocations)
+    // Counter-scrolling dual caustic layers for organic water depth
     causticsTex.offset.x = (t * 0.032) % 1
     causticsTex.offset.y = (t * 0.022) % 1
+    shimmerTex.offset.x = (-t * 0.021) % 1
+    shimmerTex.offset.y = (t * 0.017) % 1
 
-    foamTex.offset.x = (t * 0.045) % 1
-    foamTex.offset.y = Math.sin(t * 0.9) * 0.08
+    foamTex.offset.x = (t * 0.048) % 1
+    foamTex.offset.y = Math.sin(t * 1.1) * 0.12
     pilingFoamTex.offset.x = (-t * 0.04) % 1
 
-    if (foamMatRef.current) {
-      foamMatRef.current.opacity = 0.52 + Math.sin(t * 1.8) * 0.1
+    // Pulsing & washing shoreline foam bands
+    const wash = Math.sin(t * 1.55)
+    if (foamNorthRef.current) {
+      foamNorthRef.current.position.z = -depth * 0.5 + 0.72 + wash * 0.14
+    }
+    if (foamWestRef.current) {
+      foamWestRef.current.position.x = -width * 0.5 + 0.72 + Math.cos(t * 1.45) * 0.14
+    }
+    if (foamMatNorthRef.current) {
+      foamMatNorthRef.current.opacity = 0.30 + wash * 0.12
+    }
+    if (foamMatWestRef.current) {
+      foamMatWestRef.current.opacity = 0.30 + Math.cos(t * 1.45) * 0.12
     }
 
     if (shimmerRef.current) {
-      shimmerRef.current.position.y = -0.39 + Math.sin(t * 1.4) * 0.012
+      shimmerRef.current.position.y = -0.39 + Math.sin(t * 1.4) * 0.014
     }
 
-    // Mutate vertex wave displacement & analytical normals in-place (zero allocations)
+    // Mutate vertex wave displacement, analytical normals & crest-to-trough shading in-place
     const geo = surfaceGeoRef.current
     if (geo) {
+      if (!geo.attributes.color) {
+        geo.setAttribute('color', new THREE.BufferAttribute(baseGrid.colors, 3))
+      }
       const posAttr = geo.attributes.position
       const normAttr = geo.attributes.normal
+      const colAttr = geo.attributes.color
       const { bx, by, count } = baseGrid
       for (let i = 0; i < count; i++) {
         const x = bx[i]
         const y = by[i]
-        // Gently taper wave amplitude near back shoreline (local +Y = world -Z)
-        const shoreTaper = Math.min(1, Math.max(0.15, (depth * 0.5 - y) / 1.4))
-        const amp = 0.026 * shoreTaper
-
-        const ph1 = x * 1.15 + t * 1.65
-        const ph2 = y * 1.35 - t * 1.25
-        const ph3 = (x + y) * 0.85 + t * 2.1
-
-        const h = (Math.sin(ph1) * 0.55 + Math.cos(ph2) * 0.35 + Math.sin(ph3) * 0.2) * amp
+        const { h, dhdx, dhdy } = sampleBayWave(x, y, t, depth)
         posAttr.setZ(i, h)
 
-        // Analytical derivatives dh/dx and dh/dy for smooth specular/caustic shading
-        const dhdx = (Math.cos(ph1) * 0.55 * 1.15 + Math.cos(ph3) * 0.2 * 0.85) * amp
-        const dhdy = (-Math.sin(ph2) * 0.35 * 1.35 + Math.cos(ph3) * 0.2 * 0.85) * amp
         const nx = -dhdx
         const ny = -dhdy
         const nz = 1
         const invLen = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz)
         normAttr.setXYZ(i, nx * invLen, ny * invLen, nz * invLen)
+
+        // Smooth crest-to-trough wave color: deep teal troughs -> turquoise mid -> bright seafoam crests
+        const u = Math.max(0, Math.min(1, (h + 0.11) / 0.22))
+        const crest = u * u
+        const r = 0.12 + u * 0.30 + crest * 0.52
+        const g = 0.62 + u * 0.28 + crest * 0.09
+        const b = 0.78 + u * 0.16 + crest * 0.06
+        colAttr.setXYZ(i, r, g, b)
       }
       posAttr.needsUpdate = true
       normAttr.needsUpdate = true
+      colAttr.needsUpdate = true
     }
   })
 
   return (
     <group position={[BAY_OFFSET_X, 0, BAY_OFFSET_Z]}>
-      {/* Main translucent turquoise caustics surface at y = -0.35 */}
-      <mesh position={[0, -0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {/* Crystal-clear turquoise ocean surface unified with stream caustics so underwater depth is visible */}
+      <mesh position={[0, -0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2} receiveShadow>
         <planeGeometry ref={surfaceGeoRef} args={[width, depth, segX, segZ]} />
         <meshStandardMaterial
-          color="#52E8FA"
+          color="#FFFFFF"
+          vertexColors
           map={causticsTex}
-          emissive="#25B8D4"
-          emissiveMap={causticsTex}
-          emissiveIntensity={0.54}
-          roughness={0.08}
-          metalness={0.16}
+          bumpMap={rippleBumpTex}
+          bumpScale={0.03}
+          emissive="#1CA5BF"
+          emissiveIntensity={0.14}
+          roughness={0.05}
+          metalness={0.25}
           transparent
-          opacity={0.68}
+          opacity={0.48}
+          depthWrite={false}
           side={THREE.DoubleSide}
         />
       </mesh>
 
-      {/* Secondary subsurface caustic shimmer sheet */}
-      <mesh ref={shimmerRef} position={[0, -0.39, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      {/* Secondary counter-scrolling subsurface caustic shimmer sheet */}
+      <mesh ref={shimmerRef} position={[0, -0.39, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
         <planeGeometry args={[width - 0.12, depth - 0.12]} />
         <meshBasicMaterial
           color="#9FF7FF"
-          map={causticsTex}
+          map={shimmerTex}
           transparent
-          opacity={0.18}
+          opacity={0.10}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
           side={THREE.DoubleSide}
         />
       </mesh>
 
-      {/* Animated shoreline foam strips lapping against North (-Z) & West (-X) banks */}
-      <mesh position={[0, -0.328, -depth * 0.5 + 0.88]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[width - 0.4, 1.05]} />
+      {/* Animated shoreline wash & foam lapping against North (-Z) & West (-X) banks */}
+      <mesh ref={foamNorthRef} position={[0, -0.326, -depth * 0.5 + 0.52]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[width - 0.3, 1.05]} />
         <meshBasicMaterial
-          ref={foamMatRef}
-          color="#EEFDFF"
+          ref={foamMatNorthRef}
+          color="#F2FEFF"
           map={foamTex}
+          alphaMap={shoreFoamAlphaTex}
           transparent
-          opacity={0.55}
+          opacity={0.5}
           depthWrite={false}
           side={THREE.DoubleSide}
         />
       </mesh>
-      <mesh position={[-width * 0.5 + 0.88, -0.328, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 2]}>
-        <planeGeometry args={[depth - 0.4, 1.05]} />
+      <mesh ref={foamWestRef} position={[-width * 0.5 + 0.52, -0.326, 0]} rotation={[-Math.PI / 2, 0, -Math.PI / 2]}>
+        <planeGeometry args={[depth - 0.3, 1.05]} />
         <meshBasicMaterial
-          color="#EEFDFF"
+          ref={foamMatWestRef}
+          color="#F2FEFF"
           map={foamTex}
+          alphaMap={shoreFoamAlphaTex}
           transparent
-          opacity={0.5}
+          opacity={0.46}
           depthWrite={false}
           side={THREE.DoubleSide}
         />
@@ -1126,7 +1227,7 @@ function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }
   )
 }
 
-function UnderwaterVolumeAndSeabed({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH, shallow = false }) {
+function UnderwaterVolumeAndSeabed({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH, shallow = false, diving = false }) {
   const height = shallow ? 1.5 : 12.15
   const centerY = -0.35 - height * 0.5
 
@@ -1203,30 +1304,44 @@ function UnderwaterVolumeAndSeabed({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXP
       new THREE.MeshBasicMaterial({
         map: wallTex,
         transparent: true,
-        opacity: shallow ? 0.34 : 0.32,
+        opacity: shallow ? 0.28 : diving ? 0.36 : 0.24,
         depthWrite: false,
-        side: THREE.DoubleSide,
+        side: diving ? THREE.DoubleSide : THREE.FrontSide,
       }),
-    [wallTex, shallow]
+    [wallTex, shallow, diving]
   )
 
   return (
     <group position={[BAY_OFFSET_X, 0, BAY_OFFSET_Z]}>
-      {/* Translucent ocean cutaway volume (renderOrder=4 ensures water always tints opaque cliff/seabed behind it) */}
+      {/* Translucent ocean cutaway volume (BackSide encloses the diver in deep dark abyssal ocean when inside) */}
       <mesh position={[0, centerY, 0]} renderOrder={4}>
         <boxGeometry args={[width, height, depth]} />
         <meshPhysicalMaterial
-          color={shallow ? '#32C3D8' : '#0E4D6B'}
-          emissive={shallow ? '#0C4F6B' : '#06263A'}
-          emissiveIntensity={shallow ? 0.16 : 0.22}
+          color={shallow ? '#32C3D8' : diving ? '#042030' : '#0D5E7E'}
+          emissive={shallow ? '#0C4F6B' : diving ? '#02101A' : '#08374E'}
+          emissiveIntensity={shallow ? 0.14 : diving ? 0.22 : 0.18}
           roughness={0.14}
           metalness={0.02}
           transparent
-          opacity={shallow ? 0.24 : 0.28}
+          opacity={shallow ? 0.20 : diving ? 0.72 : 0.22}
           depthWrite={false}
-          side={THREE.DoubleSide}
+          side={THREE.BackSide}
         />
       </mesh>
+
+      {/* Dark abyssal underwater trench walls sealing North & West sides down to seabed when diving (hides brown dirt & sky gap) */}
+      {diving && !shallow && (
+        <>
+          <mesh position={[0, -6.75, -depth * 0.5 + 0.04]} receiveShadow>
+            <planeGeometry args={[width, 13.0]} />
+            <meshStandardMaterial color="#072231" roughness={0.94} metalness={0.05} />
+          </mesh>
+          <mesh position={[-width * 0.5 + 0.04, -6.75, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+            <planeGeometry args={[depth, 13.0]} />
+            <meshStandardMaterial color="#061D2B" roughness={0.94} metalness={0.05} />
+          </mesh>
+        </>
+      )}
 
       {/* Translucent turquoise gradient depth walls on front, left, right cutaway faces */}
       <mesh position={[0, centerY, depth * 0.5 + 0.005]} material={wallMat} renderOrder={5}>
@@ -1247,12 +1362,6 @@ function UnderwaterVolumeAndSeabed({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXP
         </mesh>
       ) : (
         <>
-          {/* Upper brighter turquoise band inside cross-section */}
-          <mesh position={[0, -1.55, 0]}>
-            <boxGeometry args={[width - 0.04, 2.35, depth - 0.04]} />
-            <meshBasicMaterial color="#42E4F5" transparent opacity={0.1} depthWrite={false} side={THREE.DoubleSide} />
-          </mesh>
-
           {/* Sculpted sandy seabed dunes around y = -12.5 */}
           {duneGeometry && (
             <mesh geometry={duneGeometry} receiveShadow>
@@ -1949,9 +2058,15 @@ function ProjectBubbleNode({ position, color, variant, phase, targetY }) {
 // ---------------------------------------------------------------------------
 // FishingAndDiveZone — SE Coastal Pier + Underwater Diving Cross-Section
 // ---------------------------------------------------------------------------
-export function FishingAndDiveZone({ viewMode = 'both', divingDepth = 0, ...props }) {
+export const FishingAndDiveZone = memo(function FishingAndDiveZone({
+  viewMode = 'both',
+  divingDepth = 0,
+  isDiving = false,
+  ...props
+}) {
   const showSurface = viewMode === 'both' || viewMode === 'surface'
   const showUnderwater = viewMode === 'both' || viewMode === 'underwater'
+  const diving = isDiving || divingDepth > 0
 
   const surfaceFish = useMemo(
     () => [
@@ -1980,16 +2095,14 @@ export function FishingAndDiveZone({ viewMode = 'both', divingDepth = 0, ...prop
       <WaterSurface />
 
       {/* Ocean Cutaway Volume & Sculpted Seabed Dunes */}
-      <UnderwaterVolumeAndSeabed shallow={!showUnderwater} />
+      <UnderwaterVolumeAndSeabed shallow={!showUnderwater} diving={diving} />
 
-      {/* Deep Underwater Ruins, Corals, Kelp, God-Rays, Bubbles & Project Pedestal Bubbles */}
+      {/* Deep Underwater Ruins, Corals, Kelp & Bubbles */}
       {showUnderwater && (
         <group>
-          <UnderwaterGodRays />
           <SunkenRuins />
           <BioluminescentCoralsAndKelp />
           <RisingBubbles count={48} />
-          <UnderwaterProjectBubbles divingDepth={divingDepth} />
           {/* Underwater swimming fish near sunken arch */}
           <ProjectFish
             color="#2EE8FF"
@@ -2015,6 +2128,6 @@ export function FishingAndDiveZone({ viewMode = 'both', divingDepth = 0, ...prop
       )}
     </group>
   )
-}
+})
 
 export default FishingAndDiveZone

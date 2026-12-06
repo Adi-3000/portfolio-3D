@@ -1725,3 +1725,182 @@ export function BirdFlock({
     </group>
   );
 }
+
+export function MeadowBunny({
+  position = [0, 0, 0],
+  color = '#F5EDE0',
+  phaseOffset = 0,
+  hopRadius = 1.4,
+}) {
+  const rootRef = useRef(null);
+  const bodyRef = useRef(null);
+  const headRef = useRef(null);
+  const earLeftRef = useRef(null);
+  const earRightRef = useRef(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime() + phaseOffset;
+    if (!rootRef.current || !bodyRef.current) return;
+
+    // Gentle figure-8 grazing & rhythmic hop-and-pause cycle
+    const ang = t * 0.42;
+    const x = position[0] + Math.sin(ang) * hopRadius;
+    const z = position[2] + Math.sin(ang * 0.7 + 0.8) * hopRadius * 0.75;
+    const hopCycle = (t * 1.35) % 2.4;
+    const isHopping = hopCycle < 0.72;
+    const hopNorm = isHopping ? hopCycle / 0.72 : 0;
+    const hopArc = isHopping ? Math.sin(hopNorm * Math.PI) : 0;
+    const hopY = hopArc * 0.28;
+
+    rootRef.current.position.set(x, position[1] + hopY, z);
+    const vx = Math.cos(ang) * hopRadius * 0.42;
+    const vz = Math.cos(ang * 0.7 + 0.8) * hopRadius * 0.75 * 0.294;
+    rootRef.current.rotation.y = Math.atan2(vx, vz);
+
+    // Squash on takeoff/landing, stretch mid-air
+    const stretchY = isHopping ? 1 + hopArc * 0.14 : 1 - Math.abs(Math.sin(t * 3.2)) * 0.03;
+    const squashXZ = isHopping ? 1 - hopArc * 0.08 : 1 + Math.abs(Math.sin(t * 3.2)) * 0.02;
+    bodyRef.current.scale.set(0.96 * squashXZ, 0.96 * stretchY, 0.96 * squashXZ);
+    bodyRef.current.rotation.x = isHopping ? Math.cos(hopNorm * Math.PI) * -0.24 : 0.05;
+
+    // Curious head sniff during pause, steady forward tilt during hop
+    if (headRef.current) {
+      headRef.current.rotation.x = isHopping ? 0.12 : 0.06 + Math.sin(t * 7.5) * 0.05;
+      headRef.current.rotation.y = isHopping ? 0 : Math.sin(t * 1.9) * 0.12;
+    }
+
+    // Long ear flop during hop + gentle twitch while resting
+    const earFlop = isHopping ? -0.35 - hopArc * 0.38 : -0.30 + Math.sin(t * 4.2) * 0.06;
+    if (earLeftRef.current) {
+      earLeftRef.current.rotation.x = earFlop;
+      earLeftRef.current.rotation.z = 0.22 + (isHopping ? 0.08 : Math.sin(t * 6.1) * 0.04);
+    }
+    if (earRightRef.current) {
+      earRightRef.current.rotation.x = earFlop;
+      earRightRef.current.rotation.z = -0.22 - (isHopping ? 0.08 : Math.cos(t * 5.7) * 0.04);
+    }
+  });
+
+  return (
+    <group ref={rootRef} position={position}>
+      <group ref={bodyRef} scale={0.96}>
+        {/* Rounded hindquarters / pear-shaped torso */}
+        <mesh position={[0, 0.125, -0.045]} scale={[0.98, 0.90, 1.24]} castShadow>
+          <sphereGeometry args={[0.145, 14, 10]} />
+          <meshStandardMaterial color={color} roughness={0.86} />
+        </mesh>
+        {/* Narrower shoulders */}
+        <mesh position={[0, 0.155, 0.065]} scale={[0.84, 0.88, 0.95]} castShadow>
+          <sphereGeometry args={[0.115, 12, 10]} />
+          <meshStandardMaterial color={color} roughness={0.86} />
+        </mesh>
+        {/* Soft white chest bib & belly */}
+        <mesh position={[0, 0.115, 0.085]} scale={[0.82, 0.90, 0.90]} castShadow>
+          <sphereGeometry args={[0.098, 10, 8]} />
+          <meshStandardMaterial color="#FFFFFF" roughness={0.88} />
+        </mesh>
+
+        {/* Muscular folded hind thighs & long flat hind feet + tucked front paws */}
+        {[-1, 1].map((side) => (
+          <group key={`limbs-${side}`}>
+            {/* Hind thigh */}
+            <mesh position={[side * 0.088, 0.088, -0.062]} scale={[0.72, 0.88, 1.15]} castShadow>
+              <sphereGeometry args={[0.072, 10, 8]} />
+              <meshStandardMaterial color={color} roughness={0.86} />
+            </mesh>
+            {/* Long flat hind foot */}
+            <mesh position={[side * 0.084, 0.022, -0.01]} scale={[0.56, 0.34, 1.65]} castShadow>
+              <sphereGeometry args={[0.056, 10, 8]} />
+              <meshStandardMaterial color="#FFFDF9" roughness={0.86} />
+            </mesh>
+            {/* Tucked front foreleg & paw */}
+            <mesh position={[side * 0.052, 0.068, 0.115]} rotation={[0.25, 0, 0]} castShadow>
+              <cylinderGeometry args={[0.024, 0.021, 0.09, 8]} />
+              <meshStandardMaterial color={color} roughness={0.86} />
+            </mesh>
+            <mesh position={[side * 0.052, 0.024, 0.135]} scale={[0.78, 0.56, 1.2]} castShadow>
+              <sphereGeometry args={[0.030, 8, 6]} />
+              <meshStandardMaterial color="#FFFFFF" roughness={0.86} />
+            </mesh>
+          </group>
+        ))}
+
+        {/* Expressive head group (with cheeks, muzzle, sparkling eyes & long tapered ears) */}
+        <group ref={headRef} position={[0, 0.245, 0.125]}>
+          {/* Cranium */}
+          <mesh scale={[0.96, 0.90, 1.04]} castShadow>
+            <sphereGeometry args={[0.102, 14, 10]} />
+            <meshStandardMaterial color={color} roughness={0.85} />
+          </mesh>
+          {/* Chubby cheeks */}
+          {[-0.048, 0.048].map((cx, i) => (
+            <mesh key={`cheek-${i}`} position={[cx, -0.018, 0.058]} scale={[1.05, 0.88, 0.95]} castShadow>
+              <sphereGeometry args={[0.048, 10, 8]} />
+              <meshStandardMaterial color={color} roughness={0.86} />
+            </mesh>
+          ))}
+          {/* Soft white muzzle */}
+          <mesh position={[0, -0.024, 0.086]} scale={[1.1, 0.82, 0.85]}>
+            <sphereGeometry args={[0.040, 10, 8]} />
+            <meshStandardMaterial color="#FFFFFF" roughness={0.86} />
+          </mesh>
+          {/* Cute pink button nose */}
+          <mesh position={[0, -0.008, 0.118]} scale={[1.15, 0.82, 0.75]}>
+            <sphereGeometry args={[0.017, 8, 6]} />
+            <meshStandardMaterial color="#F2829B" roughness={0.5} />
+          </mesh>
+          {/* Dark eyes with white catchlight */}
+          {[-1, 1].map((side) => (
+            <group key={`eye-${side}`} position={[side * 0.058, 0.018, 0.064]}>
+              <mesh>
+                <sphereGeometry args={[0.019, 8, 8]} />
+                <meshStandardMaterial color="#18202C" roughness={0.22} />
+              </mesh>
+              <mesh position={[side * 0.005, 0.007, 0.014]}>
+                <sphereGeometry args={[0.0065, 6, 6]} />
+                <meshBasicMaterial color="#FFFFFF" />
+              </mesh>
+            </group>
+          ))}
+
+          {/* Long, tapered, swept-back rabbit ears */}
+          {[-1, 1].map((side) => (
+            <group
+              key={`ear-${side}`}
+              ref={side < 0 ? earLeftRef : earRightRef}
+              position={[side * 0.042, 0.072, -0.015]}
+              rotation={[-0.32, 0, side * -0.22]}
+            >
+              {/* Outer tapered ear blade */}
+              <mesh position={[0, 0.095, 0]} scale={[0.92, 1.0, 0.45]} castShadow>
+                <cylinderGeometry args={[0.019, 0.031, 0.19, 8]} />
+                <meshStandardMaterial color={color} roughness={0.86} />
+              </mesh>
+              <mesh position={[0, 0.19, 0]} scale={[0.92, 1.15, 0.45]} castShadow>
+                <sphereGeometry args={[0.019, 8, 6]} />
+                <meshStandardMaterial color={color} roughness={0.86} />
+              </mesh>
+              {/* Soft pink inner ear channel */}
+              <mesh position={[0, 0.095, 0.009]} scale={[0.58, 1.0, 0.25]}>
+                <cylinderGeometry args={[0.013, 0.022, 0.155, 8]} />
+                <meshStandardMaterial color="#F6AEC0" roughness={0.8} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+
+        {/* Fluffy multi-puff cotton tail */}
+        <group position={[0, 0.135, -0.195]}>
+          <mesh castShadow>
+            <sphereGeometry args={[0.052, 10, 8]} />
+            <meshStandardMaterial color="#FFFFFF" roughness={0.9} />
+          </mesh>
+          <mesh position={[0, 0.018, -0.024]}>
+            <sphereGeometry args={[0.036, 8, 6]} />
+            <meshStandardMaterial color="#FFFFFF" roughness={0.9} />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+}

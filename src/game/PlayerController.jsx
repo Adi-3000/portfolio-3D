@@ -286,10 +286,15 @@ export function PlayerController({ pettingActive = false }) {
       pos.vz += (Math.cos(pos.rotY) * fSpeed - pos.vz) * (1 - Math.exp(-3.0 * dt));
     }
 
-    // 4. Vertical physics (gravity / glide lift)
+    // 4. Vertical physics: stay aloft while holding Space/Jump to glide; descend only on release
     if (isGliding) {
-      pos.vy -= 2.4 * dt;
-      if (pos.vy < -1.35) pos.vy = -1.35;
+      const floorCruiseY = getTerrainHeight(pos.x, pos.z) + 2.35;
+      if (pos.y < floorCruiseY) {
+        const liftTarget = Math.min(4.2, (floorCruiseY - pos.y) * 4.5);
+        pos.vy += (liftTarget - pos.vy) * (1 - Math.exp(-8.0 * dt));
+      } else {
+        pos.vy += (0 - pos.vy) * (1 - Math.exp(-6.0 * dt));
+      }
     } else {
       pos.vy -= 21.0 * dt;
     }

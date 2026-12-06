@@ -106,7 +106,35 @@ export function HUD() {
     shrine: 'skills',
     tower: 'experience',
   }
+  const SECTION_TOAST_NAMES = {
+    about: 'Campfire Chronicle • About Me',
+    project: 'South Cove • Projects',
+    skills: 'Rune Shrine • Skills',
+    experience: 'Lookout Tower • Experience',
+    contact: 'Crossroads Postbox • Contact',
+  }
   const discoveredCount = Object.values(discoveredSections || {}).filter(Boolean).length
+
+  const [discoveryToast, setDiscoveryToast] = useState(null)
+  const prevDiscoveredRef = React.useRef(discoveredSections || {})
+
+  useEffect(() => {
+    const prev = prevDiscoveredRef.current || {}
+    const cur = discoveredSections || {}
+    const newlyFound = Object.keys(cur).filter((k) => cur[k] && !prev[k])
+    prevDiscoveredRef.current = { ...cur }
+    if (newlyFound.length === 0) return
+
+    const total = Object.values(cur).filter(Boolean).length
+    const key = newlyFound[0]
+    const msg =
+      total >= 5
+        ? 'World Explorer Complete — 5/5 Landmarks Discovered!'
+        : `Discovered: ${SECTION_TOAST_NAMES[key] || key} (${total}/5)`
+    setDiscoveryToast({ text: msg, complete: total >= 5 })
+    const timer = setTimeout(() => setDiscoveryToast(null), 3200)
+    return () => clearTimeout(timer)
+  }, [discoveredSections])
 
   const [isMobile, setIsMobile] = useState(() => isTouchDevice())
   const [isPortrait, setIsPortrait] = useState(() => isPortraitViewport())
@@ -248,14 +276,14 @@ export function HUD() {
           </button>
         </div>
       )}
-      {/* Top Row: Title + Warp Pills (left) | Counters + Asset Viewer (right) */}
+      {/* Top Row: Title + Warp Pills (left) | Counters + Controls (right) */}
       <div
         style={{
           display: 'flex',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
+          gap: isMobile ? '6px' : '12px',
+          flexWrap: isMobile ? 'wrap' : 'wrap',
         }}
       >
         {/* Top-Left: Portfolio Badge + Quick-Jump Warp Pills */}
@@ -264,8 +292,8 @@ export function HUD() {
             style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: '8px',
-              maxWidth: 'min(620px, 100%)',
+              gap: isMobile ? '5px' : '8px',
+              maxWidth: isMobile ? '100%' : 'min(620px, 100%)',
               pointerEvents: 'auto',
             }}
           >
@@ -273,29 +301,28 @@ export function HUD() {
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: isMobile ? '6px' : '8px',
+                gap: isMobile ? '5px' : '8px',
                 alignSelf: 'flex-start',
                 background: THEME.parchment,
                 color: THEME.slate,
                 border: `1.5px solid ${THEME.border}`,
                 borderRadius: '999px',
-                padding: isMobile ? '4px 10px 4px 6px' : '6px 14px 6px 8px',
+                padding: isMobile ? '3px 8px 3px 5px' : '6px 14px 6px 8px',
                 boxShadow: THEME.shadow,
                 backdropFilter: 'blur(8px)',
                 maxWidth: '100%',
-                flexWrap: 'wrap',
               }}
             >
               <CompassIcon />
               <span
                 style={{
                   fontWeight: 700,
-                  fontSize: isMobile ? '11.5px' : '13px',
+                  fontSize: isMobile ? '11px' : '13px',
                   letterSpacing: '0.02em',
                   whiteSpace: 'nowrap',
                 }}
               >
-                {ABOUT_ME?.name || 'Aaditya Raj'} • Portfolio
+                {isMobile ? (ABOUT_ME?.name || 'Aaditya Raj') : `${ABOUT_ME?.name || 'Aaditya Raj'} • Portfolio`}
               </span>
               <a
                 href={ABOUT_ME?.resumeUrl || '/resume.pdf'}
@@ -304,32 +331,35 @@ export function HUD() {
                 rel="noreferrer"
                 title="Download Resume (PDF)"
                 style={{
-                  fontSize: '11px',
+                  fontSize: isMobile ? '10px' : '11px',
                   fontWeight: 800,
                   color: '#FFF6E3',
                   background: THEME.slate,
                   border: `1px solid ${THEME.gold}`,
                   borderRadius: '999px',
-                  padding: '2px 8px',
+                  padding: isMobile ? '1px 6px' : '2px 8px',
                   textDecoration: 'none',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 Resume ↓
               </a>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: THEME.goldDeep,
-                  background: 'rgba(232, 184, 75, 0.2)',
-                  border: '1px solid rgba(232, 184, 75, 0.45)',
-                  borderRadius: '999px',
-                  padding: '1px 7px',
-                  textTransform: 'capitalize',
-                }}
-              >
-                {playerMode || 'exploring'}
-              </span>
+              {!isMobile && (
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    color: THEME.goldDeep,
+                    background: 'rgba(232, 184, 75, 0.2)',
+                    border: '1px solid rgba(232, 184, 75, 0.45)',
+                    borderRadius: '999px',
+                    padding: '1px 7px',
+                    textTransform: 'capitalize',
+                  }}
+                >
+                  {playerMode || 'exploring'}
+                </span>
+              )}
               <span
                 title="Portfolio sections discovered"
                 style={{
@@ -375,8 +405,8 @@ export function HUD() {
                         color: isActive ? THEME.parchmentSolid : THEME.slate,
                         border: `1.5px solid ${isActive ? THEME.gold : THEME.border}`,
                         borderRadius: '999px',
-                        padding: isCompactLandscape ? '4px 10px' : '5px 11px',
-                        fontSize: isCompactLandscape ? '11px' : '12px',
+                        padding: isMobile || isCompactLandscape ? '3px 9px' : '5px 11px',
+                        fontSize: isMobile || isCompactLandscape ? '11px' : '12px',
                         fontWeight: 600,
                         boxShadow: '0 4px 12px rgba(24, 34, 40, 0.14)',
                         backdropFilter: 'blur(6px)',
@@ -391,7 +421,7 @@ export function HUD() {
                         if (!isActive) e.currentTarget.style.borderColor = THEME.border
                       }}
                     >
-                      {zone.label || zone.id}{isDiscovered ? ' ✓' : ''}
+                      {(isMobile ? (zone.label || zone.id).split(' • ')[0] : (zone.label || zone.id))}{isDiscovered ? ' ✓' : ''}
                     </button>
                   )
                 })}
@@ -402,13 +432,13 @@ export function HUD() {
           <div />
         )}
 
-        {/* Top-Right: Cozy Mini-Counters + Asset Viewer Toggle */}
+        {/* Top-Right: Cozy Mini-Counters + Controls */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
-            flexWrap: 'wrap',
+            gap: isMobile ? '5px' : '8px',
+            flexWrap: isMobile ? 'nowrap' : 'wrap',
             justifyContent: 'flex-end',
             pointerEvents: 'auto',
             marginLeft: 'auto',
@@ -419,15 +449,15 @@ export function HUD() {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '10px',
+                gap: isMobile ? '5px' : '10px',
                 background: THEME.parchment,
                 color: THEME.slate,
                 border: `1.5px solid ${THEME.border}`,
                 borderRadius: '999px',
-                padding: '6px 12px',
+                padding: isMobile ? '4px 8px' : '6px 12px',
                 boxShadow: THEME.shadow,
                 backdropFilter: 'blur(8px)',
-                fontSize: '12px',
+                fontSize: isMobile ? '11px' : '12px',
                 fontWeight: 600,
               }}
             >
@@ -467,15 +497,15 @@ export function HUD() {
               color: timeOfDay === 'twilight' ? THEME.gold : THEME.slate,
               border: `1.5px solid ${timeOfDay === 'twilight' ? THEME.gold : THEME.border}`,
               borderRadius: '999px',
-              padding: '6px 10px',
-              fontSize: '12px',
+              padding: isMobile ? '4px 8px' : '6px 10px',
+              fontSize: isMobile ? '11px' : '12px',
               fontWeight: 700,
               boxShadow: '0 4px 12px rgba(24, 34, 40, 0.14)',
               backdropFilter: 'blur(6px)',
               whiteSpace: 'nowrap',
             }}
           >
-            {timeOfDay === 'twilight' ? '🌙 Twilight' : '☀ Day'}
+            {isMobile ? (timeOfDay === 'twilight' ? '🌙' : '☀') : (timeOfDay === 'twilight' ? '🌙 Twilight' : '☀ Day')}
           </button>
 
           <button
@@ -488,8 +518,8 @@ export function HUD() {
               color: soundEnabled ? THEME.slate : '#B8C7CC',
               border: `1.5px solid ${THEME.border}`,
               borderRadius: '999px',
-              padding: '6px 10px',
-              fontSize: '12px',
+              padding: isMobile ? '4px 8px' : '6px 10px',
+              fontSize: isMobile ? '11px' : '12px',
               fontWeight: 700,
               boxShadow: '0 4px 12px rgba(24, 34, 40, 0.14)',
               backdropFilter: 'blur(6px)',
@@ -509,38 +539,61 @@ export function HUD() {
               color: isFullscreen ? THEME.gold : THEME.slate,
               border: `1.5px solid ${isFullscreen ? THEME.gold : THEME.border}`,
               borderRadius: '999px',
-              padding: '6px 11px',
-              fontSize: '12px',
+              padding: isMobile ? '4px 8px' : '6px 11px',
+              fontSize: isMobile ? '11px' : '12px',
               fontWeight: 700,
               boxShadow: '0 4px 12px rgba(24, 34, 40, 0.14)',
               backdropFilter: 'blur(6px)',
               whiteSpace: 'nowrap',
             }}
           >
-            {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen ⛶'}
+            {isMobile ? (isFullscreen ? '✕ ⛶' : '⛶') : (isFullscreen ? 'Exit Fullscreen' : 'Fullscreen ⛶')}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowAssetShowcase?.(!showAssetShowcase)}
-            style={{
-              cursor: 'pointer',
-              background: showAssetShowcase ? THEME.slate : 'rgba(251, 244, 228, 0.86)',
-              color: showAssetShowcase ? THEME.gold : THEME.slateMuted,
-              border: `1.5px solid ${showAssetShowcase ? THEME.gold : THEME.border}`,
-              borderRadius: '999px',
-              padding: '6px 12px',
-              fontSize: '12px',
-              fontWeight: 600,
-              boxShadow: '0 4px 12px rgba(24, 34, 40, 0.14)',
-              backdropFilter: 'blur(6px)',
-              transition: 'all 150ms ease',
-            }}
-          >
-            {showAssetShowcase ? 'Exit Asset Viewer' : 'Asset Viewer'}
-          </button>
+          {!isMobile && (
+            <button
+              type="button"
+              onClick={() => setShowAssetShowcase?.(!showAssetShowcase)}
+              style={{
+                cursor: 'pointer',
+                background: showAssetShowcase ? THEME.slate : 'rgba(251, 244, 228, 0.86)',
+                color: showAssetShowcase ? THEME.gold : THEME.slateMuted,
+                border: `1.5px solid ${showAssetShowcase ? THEME.gold : THEME.border}`,
+                borderRadius: '999px',
+                padding: '6px 12px',
+                fontSize: '12px',
+                fontWeight: 600,
+                boxShadow: '0 4px 12px rgba(24, 34, 40, 0.14)',
+                backdropFilter: 'blur(6px)',
+                transition: 'all 150ms ease',
+              }}
+            >
+              {showAssetShowcase ? 'Exit Asset Viewer' : 'Asset Viewer'}
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Discovery Toast Banner */}
+      {discoveryToast && (
+        <div
+          style={{
+            alignSelf: 'center',
+            background: discoveryToast.complete ? THEME.slate : THEME.parchment,
+            color: discoveryToast.complete ? THEME.gold : THEME.slate,
+            border: `2px solid ${THEME.gold}`,
+            borderRadius: '999px',
+            padding: '7px 16px',
+            fontSize: '12.5px',
+            fontWeight: 800,
+            boxShadow: '0 10px 26px rgba(18, 28, 34, 0.28)',
+            pointerEvents: 'none',
+            letterSpacing: '0.02em',
+          }}
+        >
+          ✦ {discoveryToast.text}
+        </div>
+      )}
 
       {/* Bottom-Center: Contextual Action Prompt + Controls Hint Bar */}
       {!isDiving && (

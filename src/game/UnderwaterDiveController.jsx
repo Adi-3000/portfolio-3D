@@ -43,13 +43,180 @@ function findClosestProject3D(x, y, z) {
   return { project: best, dist: Math.sqrt(bestDist2) }
 }
 
+function JellyfishGuide({ color, accentColor, index }) {
+  const jellyRef = useRef(null)
+  const bellRef = useRef(null)
+  const tentacleRefs = useRef([])
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime() + index * 1.7
+    if (jellyRef.current) {
+      jellyRef.current.position.y = 0.72 + Math.sin(t * 1.9) * 0.14
+      jellyRef.current.position.x = 0.42 + Math.cos(t * 0.9) * 0.08
+      jellyRef.current.rotation.z = Math.sin(t * 1.1) * 0.08
+    }
+    if (bellRef.current) {
+      const pulse = Math.sin(t * 2.6)
+      bellRef.current.scale.set(1 + pulse * 0.1, 1 - pulse * 0.12, 1 + pulse * 0.1)
+    }
+    for (let i = 0; i < 4; i++) {
+      const tn = tentacleRefs.current[i]
+      if (!tn) continue
+      tn.rotation.x = Math.sin(t * 2.6 + i * 1.1) * 0.22
+      tn.rotation.z = Math.cos(t * 2.2 + i * 1.4) * 0.18
+    }
+  })
+
+  return (
+    <group ref={jellyRef} position={[0.42, 0.72, -0.15]}>
+      {/* Translucent pulsing bell */}
+      <group ref={bellRef}>
+        <mesh>
+          <sphereGeometry args={[0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56]} />
+          <meshStandardMaterial
+            color={accentColor}
+            emissive={color}
+            emissiveIntensity={1.25}
+            transparent
+            opacity={0.58}
+            roughness={0.15}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+        {/* Glowing bioluminescent core */}
+        <mesh position={[0, 0.06, 0]}>
+          <sphereGeometry args={[0.11, 10, 8]} />
+          <meshBasicMaterial color="#FFFFFF" transparent opacity={0.82} />
+        </mesh>
+      </group>
+      {/* 4 swaying tentacles */}
+      {[
+        [-0.08, -0.06],
+        [0.08, -0.06],
+        [-0.06, 0.08],
+        [0.06, 0.08],
+      ].map(([tx, tz], i) => (
+        <mesh
+          key={`tent-${i}`}
+          ref={(el) => {
+            tentacleRefs.current[i] = el
+          }}
+          position={[tx, -0.18, tz]}
+        >
+          <cylinderGeometry args={[0.014, 0.004, 0.42, 6]} />
+          <meshBasicMaterial color={accentColor} transparent opacity={0.65} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function ProjectArtifact({ projectId, color, accentColor, emissiveBoost }) {
+  if (projectId === 'ams-dashboard') {
+    return (
+      <group>
+        {/* Analytics monitor frame */}
+        <mesh castShadow>
+          <boxGeometry args={[0.62, 0.42, 0.05]} />
+          <meshStandardMaterial color="#182C3A" emissive={color} emissiveIntensity={0.25 * emissiveBoost} roughness={0.35} />
+        </mesh>
+        {/* Glowing bar-chart columns */}
+        {[
+          [-0.16, -0.05, 0.14],
+          [0.0, 0.01, 0.26],
+          [0.16, -0.02, 0.20],
+        ].map(([bx, by, bh], i) => (
+          <mesh key={i} position={[bx, by, 0.04]}>
+            <boxGeometry args={[0.09, bh, 0.04]} />
+            <meshStandardMaterial color="#FFFFFF" emissive={i === 1 ? accentColor : color} emissiveIntensity={1.5 * emissiveBoost} />
+          </mesh>
+        ))}
+      </group>
+    )
+  }
+  if (projectId === 'sp-tracker') {
+    return (
+      <group>
+        {/* Sleek floating browser/tracker prism + compass ring */}
+        <mesh rotation={[0.35, 0.4, 0]}>
+          <octahedronGeometry args={[0.24, 0]} />
+          <meshStandardMaterial color="#FFFFFF" emissive={color} emissiveIntensity={1.4 * emissiveBoost} roughness={0.2} />
+        </mesh>
+        <mesh rotation={[Math.PI * 0.35, 0.2, 0]}>
+          <torusGeometry args={[0.36, 0.026, 8, 24]} />
+          <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={1.3 * emissiveBoost} />
+        </mesh>
+      </group>
+    )
+  }
+  if (projectId === 'neon-vanguard') {
+    return (
+      <group rotation={[0.25, 0.4, -0.15]}>
+        {/* Arcade starfighter fuselage */}
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <coneGeometry args={[0.12, 0.62, 6]} />
+          <meshStandardMaterial color="#FFFFFF" emissive={color} emissiveIntensity={1.35 * emissiveBoost} roughness={0.25} />
+        </mesh>
+        {/* Swept delta wings */}
+        <mesh position={[0, 0, -0.08]} scale={[1.0, 0.12, 0.42]}>
+          <boxGeometry args={[0.68, 0.18, 0.56]} />
+          <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={1.4 * emissiveBoost} />
+        </mesh>
+        {/* Twin thruster glow */}
+        {[-0.08, 0.08].map((tx, i) => (
+          <mesh key={i} position={[tx, 0, -0.30]}>
+            <sphereGeometry args={[0.048, 8, 6]} />
+            <meshBasicMaterial color="#FFF3B0" />
+          </mesh>
+        ))}
+      </group>
+    )
+  }
+  if (projectId === 'gossip-chats') {
+    return (
+      <group>
+        {/* Dual floating speech-bubble holos */}
+        <group position={[-0.10, 0.06, 0.03]}>
+          <mesh>
+            <boxGeometry args={[0.36, 0.24, 0.06]} />
+            <meshStandardMaterial color="#FFFFFF" emissive={color} emissiveIntensity={1.2 * emissiveBoost} roughness={0.22} />
+          </mesh>
+          <mesh position={[-0.10, -0.15, 0]} rotation={[0, 0, 0.4]}>
+            <coneGeometry args={[0.055, 0.11, 4]} />
+            <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.2 * emissiveBoost} />
+          </mesh>
+        </group>
+        <group position={[0.14, -0.06, -0.04]}>
+          <mesh>
+            <boxGeometry args={[0.32, 0.20, 0.05]} />
+            <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={1.4 * emissiveBoost} roughness={0.22} />
+          </mesh>
+        </group>
+      </group>
+    )
+  }
+  // medibuddy: glowing medical cross crystal
+  return (
+    <group>
+      <mesh>
+        <boxGeometry args={[0.15, 0.46, 0.11]} />
+        <meshStandardMaterial color="#FFFFFF" emissive={color} emissiveIntensity={1.45 * emissiveBoost} roughness={0.2} />
+      </mesh>
+      <mesh>
+        <boxGeometry args={[0.46, 0.15, 0.11]} />
+        <meshStandardMaterial color="#FFFFFF" emissive={accentColor} emissiveIntensity={1.45 * emissiveBoost} roughness={0.2} />
+      </mesh>
+    </group>
+  )
+}
+
 function DiveProjectBeacon({ project, index, isFocused, onSelect }) {
   const groupRef = useRef(null)
-  const ringRef = useRef(null)
-  const coreRef = useRef(null)
+  const artifactRef = useRef(null)
   const [hovered, setHovered] = useState(false)
 
   const [posX, baseY, posZ] = useMemo(() => getProjectPos(project, index), [project, index])
+  const hasPedestal = (project.depthLayer ?? 0.5) >= 0.65
 
   useEffect(() => {
     return () => {
@@ -60,22 +227,19 @@ function DiveProjectBeacon({ project, index, isFocused, onSelect }) {
   useFrame(({ clock }, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
     const t = clock.getElapsedTime()
-    const targetScale = isFocused || hovered ? 1.22 : 0.95
+    const targetScale = isFocused || hovered ? 1.24 : 1.0
 
     if (groupRef.current) {
-      groupRef.current.position.y = baseY + Math.sin(t * 1.5 + index * 1.1) * 0.1
       const s = THREE.MathUtils.lerp(groupRef.current.scale.x, targetScale, 1 - Math.exp(-8 * dt))
       groupRef.current.scale.setScalar(s)
     }
-    if (ringRef.current) {
-      ringRef.current.rotation.z = t * 0.75 + index
-      ringRef.current.rotation.x = Math.PI * 0.28 + Math.sin(t * 0.8 + index) * 0.16
-    }
-    if (coreRef.current) {
-      coreRef.current.rotation.y = t * 1.2 + index
-      coreRef.current.rotation.x = Math.sin(t * 0.6 + index) * 0.2
+    if (artifactRef.current) {
+      artifactRef.current.position.y = Math.sin(t * 1.7 + index * 1.2) * 0.09
+      artifactRef.current.rotation.y = t * 0.75 + index
     }
   })
+
+  const emissiveBoost = isFocused || hovered ? 1.5 : 1.0
 
   return (
     <group
@@ -95,47 +259,38 @@ function DiveProjectBeacon({ project, index, isFocused, onSelect }) {
         document.body.style.cursor = 'auto'
       }}
     >
-      {/* Translucent holographic buoy dome */}
-      <mesh>
-        <sphereGeometry args={[0.56, 16, 12]} />
-        <meshStandardMaterial
-          color="#CFFBFF"
-          emissive={project.fishColor}
-          emissiveIntensity={isFocused || hovered ? 0.8 : 0.35}
-          roughness={0.12}
-          transparent
-          opacity={isFocused || hovered ? 0.44 : 0.26}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {/* Outer glowing gyroscope ring */}
-      <mesh ref={ringRef}>
-        <torusGeometry args={[0.62, 0.03, 10, 28]} />
-        <meshStandardMaterial
+      {/* Unique themed 3D artifact */}
+      <group ref={artifactRef}>
+        <ProjectArtifact
+          projectId={project.id}
           color={project.fishColor}
-          emissive={project.accentColor}
-          emissiveIntensity={isFocused || hovered ? 1.8 : 1.0}
-          roughness={0.2}
+          accentColor={project.accentColor}
+          emissiveBoost={emissiveBoost}
         />
-      </mesh>
+      </group>
 
-      {/* Inner project gem core */}
-      <mesh ref={coreRef}>
-        <octahedronGeometry args={[0.22, 0]} />
-        <meshStandardMaterial
-          color="#FFFFFF"
-          emissive={project.fishColor}
-          emissiveIntensity={isFocused || hovered ? 2.0 : 1.15}
-          roughness={0.18}
-        />
-      </mesh>
+      {/* Deep-water projects rest on a carved mossy stone ruin pedestal; mid-water ones have a jellyfish guide */}
+      {hasPedestal ? (
+        <group position={[0, -0.52, 0]}>
+          <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.24, 0.30, 0.14, 8]} />
+            <meshStandardMaterial color="#375B66" roughness={0.88} />
+          </mesh>
+          <mesh position={[0, -0.18, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.18, 0.24, 0.56, 8]} />
+            <meshStandardMaterial color="#27444E" roughness={0.92} />
+          </mesh>
+          <mesh position={[0, 0.22, 0]}>
+            <cylinderGeometry args={[0.20, 0.23, 0.04, 8]} />
+            <meshStandardMaterial color="#2D7856" roughness={0.86} />
+          </mesh>
+        </group>
+      ) : (
+        <JellyfishGuide color={project.fishColor} accentColor={project.accentColor} index={index} />
+      )}
 
-      {/* Subtle anchor tether downward */}
-      <mesh position={[0, -0.7, 0]}>
-        <cylinderGeometry args={[0.018, 0.025, 0.8, 6]} />
-        <meshBasicMaterial color={project.accentColor} transparent opacity={0.45} />
-      </mesh>
+      {/* Subtle point light illuminating the artifact in the dark abyss */}
+      <pointLight color={project.accentColor} intensity={isFocused || hovered ? 2.2 : 1.1} distance={3.5} />
 
       {/* Focused or hovered HTML prompt */}
       {(isFocused || hovered) && (
@@ -178,8 +333,6 @@ export function UnderwaterDiveController() {
   const diverRef = useRef(null)
   const keysRef = useRef({ up: false, down: false, left: false, right: false, fwd: false, back: false })
   const swimPosRef = useRef({ x: DIVE_START_X, y: SURFACE_Y, z: DIVE_START_Z, rotY: 0.25 })
-  const lastSyncedDepthRef = useRef(diveDepth)
-  const lastUiSyncTimeRef = useRef(0)
   const isDiving = playerMode === 'diving'
 
   // Reset swim start position cleanly whenever entering diving mode
@@ -190,20 +343,14 @@ export function UnderwaterDiveController() {
       playerPosRef.current.x = DIVE_START_X
       playerPosRef.current.y = startY
       playerPosRef.current.z = DIVE_START_Z
+      if (diverRef.current) {
+        diverRef.current.position.set(DIVE_START_X, startY, DIVE_START_Z)
+      }
     }
   }, [isDiving, diveDepthRef, playerPosRef])
 
-  // Sync diveDepthRef when DiveOverlay slider moves
-  useEffect(() => {
-    if (Math.abs(diveDepth - lastSyncedDepthRef.current) > 0.006) {
-      diveDepthRef.current = diveDepth
-      lastSyncedDepthRef.current = diveDepth
-    }
-  }, [diveDepth, diveDepthRef])
-
   const surfaceToPier = useCallback(() => {
     diveDepthRef.current = 0
-    lastSyncedDepthRef.current = 0
     setDiveDepth(0)
     playerPosRef.current.x = 7.5
     playerPosRef.current.y = 0
@@ -353,15 +500,7 @@ export function UnderwaterDiveController() {
     playerPosRef.current.y = s.y
     playerPosRef.current.z = s.z
 
-    // Throttle React diveDepth HUD state updates (~12Hz) so swimming stays 60fps butter-smooth
     const now = clock.getElapsedTime()
-    if (now - lastUiSyncTimeRef.current > 0.08 && Math.abs(diveDepthRef.current - lastSyncedDepthRef.current) > 0.008) {
-      lastUiSyncTimeRef.current = now
-      const rounded = Number(diveDepthRef.current.toFixed(3))
-      lastSyncedDepthRef.current = rounded
-      setDiveDepth(rounded)
-    }
-
     if (diverRef.current) {
       diverRef.current.position.set(s.x, s.y + Math.sin(now * 2.2) * 0.05, s.z)
       diverRef.current.rotation.y = s.rotY + Math.sin(now * 1.1) * 0.08
@@ -375,8 +514,8 @@ export function UnderwaterDiveController() {
 
   return (
     <group>
-      {/* Diving ExplorerHero */}
-      <group ref={diverRef} position={[s.x, s.y, s.z]}>
+      {/* Diving ExplorerHero (position driven purely in useFrame to prevent React re-render snaps) */}
+      <group ref={diverRef}>
         <ExplorerHero pose="diving" showGlider={false} />
       </group>
 

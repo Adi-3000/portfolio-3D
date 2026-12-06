@@ -42,9 +42,9 @@ export function IsometricCamera() {
     if (playerMode === 'diving') {
       lookGoal.set(pos.x, pos.y + 0.15, pos.z);
       camGoal.set(
-        pos.x + 4.6 * distScale,
-        pos.y + 1.8 * distScale,
-        pos.z + 5.6 * distScale
+        Math.min(16.2, Math.max(3.2, pos.x + 4.6 * distScale)),
+        Math.min(-0.85, pos.y + 1.8 * distScale),
+        Math.min(21.0, Math.max(11.0, pos.z + 5.6 * distScale))
       );
     } else if (playerMode === 'sitting') {
       lookGoal.set(0.55, 0.55, 0.85);

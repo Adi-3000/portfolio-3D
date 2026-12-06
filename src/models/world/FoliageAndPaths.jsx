@@ -569,21 +569,21 @@ export function StylizedTree({ variant = 'oak', height = 4.2, phaseOffset = 0, .
         { pos: [0, 3.36, 0.02], s: [0.72, 0.58, 0.72], tier: 2, v: 0 }
       );
     } else {
-      // Airy asymmetric storybook canopy (sculpted faceted leaf puffs)
+      // Spreading asymmetric storybook canopy (wider outer boughs)
       lobeList.push(
-        { pos: [0, 2.42, 0], s: [1.15, 0.76, 1.15], tier: 0, v: 0 },
-        { pos: [0.82, 2.36, 0.46], s: [0.82, 0.64, 0.82], tier: 0, v: 1 },
-        { pos: [-0.84, 2.38, 0.38], s: [0.8, 0.62, 0.8], tier: 0, v: 2 },
-        { pos: [0.48, 2.34, -0.78], s: [0.8, 0.62, 0.8], tier: 0, v: 1 },
-        { pos: [-0.54, 2.36, -0.72], s: [0.78, 0.62, 0.78], tier: 0, v: 2 },
-        { pos: [0.02, 2.42, 0.86], s: [0.78, 0.6, 0.78], tier: 0, v: 0 },
-        { pos: [0.08, 2.92, -0.04], s: [1.02, 0.76, 1.02], tier: 1, v: 0 },
-        { pos: [0.72, 2.86, 0.16], s: [0.72, 0.58, 0.72], tier: 1, v: 1 },
-        { pos: [-0.68, 2.88, 0.12], s: [0.72, 0.58, 0.72], tier: 1, v: 2 },
-        { pos: [-0.08, 2.88, 0.68], s: [0.68, 0.56, 0.68], tier: 1, v: 2 },
-        { pos: [0.36, 3.4, 0.24], s: [0.66, 0.56, 0.66], tier: 2, v: 0 },
-        { pos: [-0.36, 3.36, -0.16], s: [0.64, 0.54, 0.64], tier: 2, v: 1 },
-        { pos: [0.02, 3.66, 0.04], s: [0.68, 0.56, 0.68], tier: 2, v: 0 }
+        { pos: [0, 2.38, 0], s: [1.22, 0.7, 1.22], tier: 0, v: 0 },
+        { pos: [0.95, 2.3, 0.5], s: [0.92, 0.56, 0.92], tier: 0, v: 1 },
+        { pos: [-0.94, 2.34, 0.42], s: [0.88, 0.54, 0.88], tier: 0, v: 2 },
+        { pos: [0.54, 2.28, -0.86], s: [0.88, 0.54, 0.88], tier: 0, v: 1 },
+        { pos: [-0.6, 2.32, -0.78], s: [0.86, 0.56, 0.86], tier: 0, v: 2 },
+        { pos: [0.02, 2.38, 0.96], s: [0.88, 0.54, 0.88], tier: 0, v: 0 },
+        { pos: [0.08, 2.9, -0.04], s: [1.04, 0.74, 1.04], tier: 1, v: 0 },
+        { pos: [0.76, 2.84, 0.18], s: [0.74, 0.56, 0.74], tier: 1, v: 1 },
+        { pos: [-0.72, 2.86, 0.14], s: [0.74, 0.56, 0.74], tier: 1, v: 2 },
+        { pos: [-0.08, 2.86, 0.72], s: [0.7, 0.54, 0.7], tier: 1, v: 2 },
+        { pos: [0.36, 3.38, 0.24], s: [0.68, 0.54, 0.68], tier: 2, v: 0 },
+        { pos: [-0.36, 3.34, -0.16], s: [0.66, 0.52, 0.66], tier: 2, v: 1 },
+        { pos: [0.02, 3.64, 0.04], s: [0.7, 0.54, 0.7], tier: 2, v: 0 }
       );
     }
 
@@ -1016,8 +1016,19 @@ export function SwayingGrassPatch({ count = 60, radius = 3.5, seed = 1, instance
       _dummy.scale.setScalar(it.scale);
       _dummy.updateMatrix();
       mesh.setMatrixAt(i, _dummy.matrix);
+      // Natural sunlit/emerald meadow color depth per tuft
+      const sunWave = 0.5 + 0.5 * Math.sin(it.x * 0.24 + it.z * 0.18);
+      if (sunWave > 0.62) {
+        _color.set('#B4EA6E');
+      } else if (sunWave < 0.34) {
+        _color.set('#84CA58');
+      } else {
+        _color.set('#9EE066');
+      }
+      mesh.setColorAt(i, _color);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }, [instanceData]);
 
   useFrame(({ clock }) => {
@@ -2174,7 +2185,7 @@ export function IslandDenseFoliage({ ...props }) {
       <SwayingGrassPatch instances={grassInstances} seed={11} />
       <WildflowerCluster instances={flowerInstances} seed={29} />
       <MeadowButterflies flowerInstances={flowerInstances} />
-      <DriftingPetals />
+      <DriftingPetals trees={trees} />
     </group>
   );
 }
@@ -2505,27 +2516,45 @@ function MeadowButterflies({ flowerInstances }) {
   );
 }
 
-function DriftingPetals() {
+function DriftingPetals({ trees = [] }) {
   const meshRef = useRef();
   const petals = useMemo(() => {
     const rng = createRng(919);
     const list = [];
-    for (let i = 0; i < 36; i++) {
-      const r = 3 + rng() * 19;
-      const a = rng() * Math.PI * 2;
-      list.push({
-        baseX: Math.cos(a) * r,
-        baseZ: Math.sin(a) * r,
-        baseY: 1.2 + rng() * 5.2,
-        driftSpeed: 0.28 + rng() * 0.35,
-        fallSpeed: 0.22 + rng() * 0.25,
-        phase: rng() * Math.PI * 2,
-        scale: 0.055 + rng() * 0.045,
-        color: PETAL_PALETTE[i % PETAL_PALETTE.length],
-      });
+    const blossomTrees = trees.filter((t) => t.variant === 'blossom');
+    // 28 meadow golden-hour pollen/petals + 20 localized pink sakura petals under blossom trees
+    for (let i = 0; i < 48; i++) {
+      if (i >= 28 && blossomTrees.length > 0) {
+        const bt = blossomTrees[i % blossomTrees.length];
+        const a = rng() * Math.PI * 2;
+        const r = 0.4 + rng() * 1.9;
+        list.push({
+          baseX: bt.x + Math.cos(a) * r,
+          baseZ: bt.z + Math.sin(a) * r,
+          baseY: bt.y + 2.2 + rng() * 1.8,
+          driftSpeed: 0.36 + rng() * 0.35,
+          fallSpeed: 0.28 + rng() * 0.22,
+          phase: rng() * Math.PI * 2,
+          scale: 0.065 + rng() * 0.04,
+          color: i % 2 === 0 ? '#FFB8D2' : '#FFD8E8',
+        });
+      } else {
+        const r = 3 + rng() * 19;
+        const a = rng() * Math.PI * 2;
+        list.push({
+          baseX: Math.cos(a) * r,
+          baseZ: Math.sin(a) * r,
+          baseY: 1.2 + rng() * 5.2,
+          driftSpeed: 0.28 + rng() * 0.35,
+          fallSpeed: 0.22 + rng() * 0.25,
+          phase: rng() * Math.PI * 2,
+          scale: 0.055 + rng() * 0.045,
+          color: PETAL_PALETTE[i % PETAL_PALETTE.length],
+        });
+      }
     }
     return list;
-  }, []);
+  }, [trees]);
 
   useLayoutEffect(() => {
     const mesh = meshRef.current;

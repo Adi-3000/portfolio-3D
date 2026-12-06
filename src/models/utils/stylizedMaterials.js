@@ -400,58 +400,86 @@ export function getWoodBumpTexture(variant = 'plank', repeatX = 1, repeatY = 1) 
 // 4. Warm Sunlit Sandstone / Mossy Gray-Tan Stone & Earth Strata Textures
 // ---------------------------------------------------------------------------
 export function getMossyStoneTexture(variant = 'mossy', repeatX = 1, repeatY = 1) {
-  const key = `stone:${variant}:${repeatX}:${repeatY}`
+  const key = `stone:${variant}:${repeatX}:${repeatY}:v2`
   return cachedTexture(key, () => {
-    const { canvas, ctx, size } = makeCanvas(256)
+    const { canvas, ctx, size } = makeCanvas(512)
     const rng = seededRng(variant === 'carved' ? 405 : variant === 'soot' ? 419 : 431)
 
-    // Warm sunlit sandstone / mossy gray-tan mid-tones
-    ctx.fillStyle = variant === 'soot' ? '#B2AFA0' : '#C6C3B2'
+    // Warm sunlit limestone / sandstone base
+    ctx.fillStyle = variant === 'soot' ? '#B2AFA0' : '#C8C4B4'
     ctx.fillRect(0, 0, size, size)
 
-    const stoneTones = ['#D4D1C0', '#B8B5A4', '#A7A596', '#DFDDD0']
-    for (let i = 0; i < 320; i++) {
+    // Crisp chiseled stone facet patches wrapped seamlessly
+    const stoneTones = ['#D6D3C4', '#B9B5A4', '#A7A393', '#E0DDD0', '#B0AC9B']
+    for (let i = 0; i < 480; i++) {
+      const cx = rng() * size
+      const cy = rng() * size
+      const r = 8 + rng() * 24
       ctx.fillStyle = stoneTones[Math.floor(rng() * stoneTones.length)]
-      ctx.globalAlpha = 0.28 + rng() * 0.34
+      ctx.globalAlpha = 0.24 + rng() * 0.28
       ctx.beginPath()
-      ctx.ellipse(
-        rng() * size,
-        rng() * size,
-        4 + rng() * 16,
-        3 + rng() * 12,
-        rng() * Math.PI,
-        0,
-        Math.PI * 2
-      )
+      const sides = 5
+      const rot = rng() * Math.PI * 2
+      for (let s = 0; s < sides; s++) {
+        const a = rot + (s / sides) * Math.PI * 2
+        const rr = r * (0.72 + rng() * 0.45)
+        const px = cx + Math.cos(a) * rr
+        const py = cy + Math.sin(a) * rr
+        if (s === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
       ctx.fill()
     }
 
-    // Soft warm stone crevice cracks
-    for (let i = 0; i < 22; i++) {
-      ctx.strokeStyle = '#7C796C'
-      ctx.globalAlpha = 0.44
-      ctx.lineWidth = 1.4
+    // Fine stone grain speckling
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = rng() > 0.5 ? '#EAE7DA' : '#858173'
+      ctx.globalAlpha = 0.16 + rng() * 0.18
+      ctx.fillRect(rng() * size, rng() * size, 1.5 + rng() * 2, 1.5 + rng() * 2)
+    }
+
+    // Sharp rock fissure cracks with subtle sunlit bevel edge
+    for (let i = 0; i < 36; i++) {
       let x = rng() * size
       let y = rng() * size
-      ctx.beginPath()
-      ctx.moveTo(x, y)
-      for (let s = 0; s < 4; s++) {
-        x += (rng() - 0.5) * 26
-        y += (rng() - 0.5) * 26
-        ctx.lineTo(x, y)
+      const pts = [[x, y]]
+      for (let s = 0; s < 5; s++) {
+        x += (rng() - 0.5) * 44
+        y += (rng() - 0.5) * 44
+        pts.push([x, y])
       }
+      ctx.strokeStyle = '#6E6B5E'
+      ctx.globalAlpha = 0.48
+      ctx.lineWidth = 1.6
+      ctx.beginPath()
+      pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)))
+      ctx.stroke()
+
+      ctx.strokeStyle = '#EAE6D8'
+      ctx.globalAlpha = 0.25
+      ctx.lineWidth = 1.1
+      ctx.beginPath()
+      pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px + 1.4, py + 1.4) : ctx.lineTo(px + 1.4, py + 1.4)))
       ctx.stroke()
     }
 
+    // Fine organic moss stipple clusters (no big round polka-dot ovals!)
     if (variant === 'mossy' || variant === 'carved') {
-      const mossCols = ['#6EB84C', '#5CA33E', '#83CA5B']
-      for (let i = 0; i < 95; i++) {
-        const yBias = Math.pow(rng(), 1.5) * size * 0.65
-        ctx.fillStyle = mossCols[Math.floor(rng() * mossCols.length)]
-        ctx.globalAlpha = 0.42 + rng() * 0.32
-        ctx.beginPath()
-        ctx.arc(rng() * size, yBias, 3 + rng() * 11, 0, Math.PI * 2)
-        ctx.fill()
+      const mossCols = ['#62A642', '#4F8F34', '#79BE52', '#8BD060']
+      for (let c = 0; c < 42; c++) {
+        const cx = rng() * size
+        const cy = Math.pow(rng(), 1.35) * size * 0.72
+        const dots = 12 + Math.floor(rng() * 14)
+        for (let d = 0; d < dots; d++) {
+          const a = rng() * Math.PI * 2
+          const dist = Math.pow(rng(), 0.6) * (10 + rng() * 16)
+          ctx.fillStyle = mossCols[Math.floor(rng() * mossCols.length)]
+          ctx.globalAlpha = 0.35 + rng() * 0.38
+          ctx.beginPath()
+          ctx.arc(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, 1.4 + rng() * 3.0, 0, Math.PI * 2)
+          ctx.fill()
+        }
       }
     }
 

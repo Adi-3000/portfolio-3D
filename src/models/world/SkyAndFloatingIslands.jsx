@@ -1415,8 +1415,9 @@ export function SkyAndFloatingIslands({
       {/* 5. Volumetric Sun Rays / Light Shafts */}
       <VolumetricSunRays intensity={sunRayIntensity * (timeOfDay === 'twilight' ? 0.18 : 1)} />
 
-      {/* 6. Distant Misty Horizon Silhouettes */}
+      {/* 6. Distant Misty Horizon Silhouettes & Night Starfield */}
       <DistantHorizonArchipelago timeOfDay={timeOfDay} />
+      <NightStarfield />
     </group>
   )
 }
@@ -1426,14 +1427,14 @@ function DistantHorizonArchipelago() {
   const peaks = useMemo(() => {
     const rng = createRng(4049)
     const list = []
-    for (let i = 0; i < 10; i++) {
-      const angle = (i / 10) * Math.PI * 2 + (rng() - 0.5) * 0.35
-      const r = 90 + rng() * 22
-      const width = 16 + rng() * 14
-      const height = 14 + rng() * 18
+    for (let i = 0; i < 14; i++) {
+      const angle = (i / 14) * Math.PI * 2 + (rng() - 0.5) * 0.25
+      const r = 92 + rng() * 20
+      const width = 20 + rng() * 16
+      const height = 10 + rng() * 11
       list.push({
         x: Math.cos(angle) * r,
-        y: -14 + height * 0.42 + (rng() - 0.5) * 3,
+        y: -15 + height * 0.32 + (rng() - 0.5) * 2.5,
         z: Math.sin(angle) * r,
         rotY: angle + Math.PI * 0.5,
         width,
@@ -1448,7 +1449,7 @@ function DistantHorizonArchipelago() {
       new THREE.MeshBasicMaterial({
         color: '#B7A9D6',
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.34,
         fog: false,
         depthWrite: false,
       }),
@@ -1458,7 +1459,7 @@ function DistantHorizonArchipelago() {
   useFrame(() => {
     const sample = sampleSolarCycle(solarPhaseRef.current, _skySolarSample)
     horizonMat.color.copy(sample.horizonSil)
-    horizonMat.opacity = sample.horizonSilOp
+    horizonMat.opacity = sample.horizonSilOp * 0.78
   })
 
   return (
@@ -1468,13 +1469,70 @@ function DistantHorizonArchipelago() {
           key={`horizon-${idx}`}
           position={[p.x, p.y, p.z]}
           rotation={[0, p.rotY, 0]}
-          scale={[p.width, p.height, p.width * 0.72]}
+          scale={[p.width, p.height, p.width * 0.58]}
           material={horizonMat}
         >
-          <coneGeometry args={[1, 1, 5]} />
+          <sphereGeometry args={[1, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
         </mesh>
       ))}
     </group>
+  )
+}
+
+function NightStarfield() {
+  const { solarPhaseRef } = useWorld()
+  const matRef = useRef(null)
+
+  const starGeo = useMemo(() => {
+    const rng = createRng(9901)
+    const count = 260
+    const pos = new Float32Array(count * 3)
+    const cols = new Float32Array(count * 3)
+    const cWarm = new THREE.Color('#FFF6D6')
+    const cCool = new THREE.Color('#CBE0FF')
+    const tmp = new THREE.Color()
+    for (let i = 0; i < count; i++) {
+      const u = rng()
+      const v = rng() * 0.72 + 0.14 // Upper hemisphere above horizon
+      const theta = u * Math.PI * 2
+      const phi = Math.acos(v)
+      const r = 142
+      pos[i * 3 + 0] = r * Math.sin(phi) * Math.cos(theta)
+      pos[i * 3 + 1] = r * Math.cos(phi)
+      pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta)
+      tmp.copy(i % 3 === 0 ? cWarm : cCool)
+      cols[i * 3 + 0] = tmp.r
+      cols[i * 3 + 1] = tmp.g
+      cols[i * 3 + 2] = tmp.b
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3))
+    return geo
+  }, [])
+
+  useFrame(({ clock }) => {
+    const mat = matRef.current
+    if (!mat) return
+    const sample = sampleSolarCycle(solarPhaseRef.current, _skySolarSample)
+    const starVis = Math.max(0, Math.min(1, (sample.nightFactor - 0.35) / 0.55))
+    const twinkle = 0.86 + 0.14 * Math.sin(clock.getElapsedTime() * 1.8)
+    mat.opacity = starVis * twinkle * 0.92
+  })
+
+  return (
+    <points geometry={starGeo} renderOrder={-8}>
+      <pointsMaterial
+        ref={matRef}
+        size={1.65}
+        sizeAttenuation
+        vertexColors
+        transparent
+        opacity={0}
+        fog={false}
+        depthWrite={false}
+      />
+    </points>
   )
 }
 

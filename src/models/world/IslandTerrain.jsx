@@ -279,7 +279,7 @@ export function getTerrainElevation(x, z) {
     y = Math.min(y, lerp(y, bedDepth, channelCut));
   }
 
-  return { y, channelCut, streamD, bayShore, wNW, wNE };
+  return { y, channelCut, streamD, streamT, bayShore, wNW, wNE };
 }
 
 /**
@@ -745,10 +745,11 @@ export function GoldenHourSky({ ...props }) {
  */
 export function IslandTerrain({ ...props }) {
   const foamMatRef = useRef();
-  const bridgeRippleRef = useRef();
-  const springRippleRef = useRef();
-  const bayRippleRef = useRef();
-  const fordRippleRef = useRef();
+  const mouthPlumeRef = useRef();
+  const wheelRef = useRef();
+  const wheelWakeARef = useRef();
+  const wheelWakeBRef = useRef();
+  const wheelSplashRefs = useRef([]);
 
   const {
     topGeo,
@@ -800,7 +801,9 @@ export function IslandTerrain({ ...props }) {
     const cEdgeTint = new THREE.Color('#CBE2AF');
     const cPathDirt = new THREE.Color('#DFC698');
     const cStreamBed = new THREE.Color('#C4AD84');
-    const cBaySand = new THREE.Color('#E3D0A4');
+    const cMouthDeep = new THREE.Color('#18687D');
+    const cBaySand = new THREE.Color('#18687D');
+    const tmpBedCol = new THREE.Color();
     const tmpCol = new THREE.Color();
 
     const centerEval = getTerrainElevation(POLAR_CX, POLAR_CZ);
@@ -849,16 +852,43 @@ export function IslandTerrain({ ...props }) {
         if (fireDist < 2.2) {
           tmpCol.lerp(cPathDirt, (1 - smoothstep(1.1, 2.2, fireDist)) * 0.42);
         }
+        // Soft worn dirt aprons at Crop Farm gate, Chicken Farm gate, and Pier approach
+        const cropGateD = Math.hypot(x - -10.2, z - 2.9);
+        if (cropGateD < 1.8) {
+          tmpCol.lerp(cPathDirt, (1 - smoothstep(0.6, 1.8, cropGateD)) * 0.45);
+        }
+        const chickenGateD = Math.hypot(x - 10.2, z - 1.9);
+        if (chickenGateD < 1.8) {
+          tmpCol.lerp(cPathDirt, (1 - smoothstep(0.6, 1.8, chickenGateD)) * 0.45);
+        }
+        const pierEntryD = Math.hypot(x - 7.5, z - 9.4);
+        if (pierEntryD < 1.7) {
+          tmpCol.lerp(cPathDirt, (1 - smoothstep(0.5, 1.7, pierEntryD)) * 0.42);
+        }
+        // Subtle earth/moss contact grounding under landmarks
+        const towerD = Math.hypot(x - 13.2, z - -13.0);
+        if (towerD < 2.8) {
+          tmpCol.lerp(cPathDirt, (1 - smoothstep(1.2, 2.8, towerD)) * 0.35);
+        }
+        const shrineD = Math.hypot(x - -13.0, z - -12.5);
+        if (shrineD < 3.0) {
+          tmpCol.lerp(cEdgeTint, (1 - smoothstep(1.4, 3.0, shrineD)) * 0.36);
+        }
+        const coopD = Math.hypot(x - 13.8, z - 1.4);
+        if (coopD < 2.4) {
+          tmpCol.lerp(cPathDirt, (1 - smoothstep(0.8, 2.4, coopD)) * 0.32);
+        }
 
         // Stream bank & channel bed blending
         if (ev.streamD < 1.3 && ev.channelCut <= 0.05) {
           tmpCol.lerp(cPathDirt, (1 - smoothstep(0.65, 1.3, ev.streamD)) * 0.45);
         }
         if (ev.channelCut > 0.05) {
-          tmpCol.lerp(cStreamBed, clamp(ev.channelCut * 1.15, 0, 1));
+          tmpBedCol.copy(cStreamBed).lerp(cMouthDeep, smoothstep(0.72, 0.96, ev.streamT));
+          tmpCol.lerp(tmpBedCol, clamp(ev.channelCut * 1.15, 0, 1));
         }
         if (ev.bayShore > 0.15) {
-          tmpCol.lerp(cBaySand, ev.bayShore * 0.85);
+          tmpCol.lerp(cBaySand, ev.bayShore * 0.9);
         }
         topColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
       }
@@ -1045,6 +1075,7 @@ export function IslandTerrain({ ...props }) {
     const buildRibbon = (yOffset, widthBoost) => {
       const sPos = [];
       const sUvs = [];
+      const sFade = [];
       const sIdx = [];
       const nS = STREAM_SAMPLES.length;
       for (let i = 0; i < nS; i++) {
@@ -1064,12 +1095,14 @@ export function IslandTerrain({ ...props }) {
           widthBoost +
           (1 - smoothstep(0.0, 0.14, u)) * 0.48 +
           0.09 * Math.sin(u * Math.PI * 5) +
-          smoothstep(0.84, 1.0, u) * 0.44;
-        const waterY = lerp(-0.14, -0.34, smoothstep(0.82, 1.0, u)) + yOffset;
+          smoothstep(0.84, 1.0, u) * 0.72;
+        const waterY = lerp(-0.14, -0.35, smoothstep(0.75, 1.0, u)) + yOffset;
+        const mouthFade = 1 - smoothstep(0.72, 0.94, u);
 
         sPos.push(sx - perpX * halfW, waterY, sz - perpZ * halfW);
         sPos.push(sx + perpX * halfW, waterY, sz + perpZ * halfW);
-        sUvs.push(0, u * 6, 1, u * 6);
+        sUvs.push(0, u, 1, u);
+        sFade.push(mouthFade, mouthFade);
 
         if (i < nS - 1) {
           const base = i * 2;
@@ -1080,6 +1113,7 @@ export function IslandTerrain({ ...props }) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(sUvs, 2));
+      geo.setAttribute('aMouthFade', new THREE.Float32BufferAttribute(sFade, 1));
       geo.setIndex(sIdx);
       geo.computeVertexNormals();
       return geo;
@@ -1114,18 +1148,18 @@ export function IslandTerrain({ ...props }) {
       if (x > BAY_X - 0.85 && z > BAY_Z - 0.95) continue;
       const ev = getTerrainElevation(x, z);
       const hSeed = Math.abs(Math.sin(i * 19.37 + 2.1));
-      const w = 1.65 + hSeed * 1.15;
-      const h = 1.6 + hSeed * 1.45;
-      const inset = 0.35;
+      const w = 1.55 + hSeed * 1.25;
+      const h = 1.55 + hSeed * 1.35;
+      const inset = 0.48 + hSeed * 0.22;
       rimRockData.push({
         pos: [
           POLAR_CX + (r - inset) * Math.cos(theta),
-          ev.y - 1.15 - hSeed * 0.7,
+          ev.y - 1.25 - hSeed * 0.75,
           POLAR_CZ + (r - inset) * Math.sin(theta),
         ],
         scale: [w, h, w * 0.78],
-        rotY: -theta + Math.PI * 0.5 + (hSeed - 0.5) * 0.5,
-        hasMossCap: i % 2 === 0 || hSeed > 0.45,
+        rotY: -theta + Math.PI * 0.5 + (hSeed - 0.5) * 0.65,
+        hasMossCap: false,
       });
     }
 
@@ -1172,10 +1206,11 @@ export function IslandTerrain({ ...props }) {
       { pos: [9.45, 0.18, -6.1], scale: [0.72, 0.48, 0.64] },
       { pos: [7.85, 0.12, -5.9], scale: [0.6, 0.4, 0.54] },
       { pos: [8.8, 0.08, -5.45], scale: [0.5, 0.32, 0.46] },
-      // Stream bank & bay-mouth mossy rocks
+      // Stream bank & bay-mouth mossy rocks (kept clear of the waterwheel channel at x=3.3, z=10.18)
       { pos: [7.6, 0.04, -1.8], scale: [0.52, 0.34, 0.48] },
       { pos: [5.2, 0.02, 4.8], scale: [0.48, 0.32, 0.44] },
-      { pos: [2.75, -0.04, 10.2], scale: [0.52, 0.34, 0.46] },
+      { pos: [2.15, -0.06, 9.95], scale: [0.40, 0.26, 0.38] },
+      { pos: [4.35, -0.06, 9.85], scale: [0.42, 0.28, 0.38] },
     ];
 
     // --- 6. Bridge placement perpendicular across the stream near (2.3, 0, 4.95) ---
@@ -1210,12 +1245,95 @@ export function IslandTerrain({ ...props }) {
     const stoneBump = getStoneBumpTexture(1, 1);
 
     // Clone water textures so UV scrolling never leaks to other components
-    const causticsTex = getWaterCausticsTexture(2, 6).clone();
+    const causticsTex = getWaterCausticsTexture(1, 6).clone();
     causticsTex.colorSpace = THREE.SRGBColorSpace;
     causticsTex.needsUpdate = true;
-    const foamTex = getWaterFoamTexture(2, 6).clone();
+    const foamTex = getWaterFoamTexture(1, 6).clone();
     foamTex.colorSpace = THREE.SRGBColorSpace;
     foamTex.needsUpdate = true;
+
+    // Soft radial-faded frothy whitewater foam delta texture for the stream-ocean merge
+    const mfCanvas = document.createElement('canvas');
+    mfCanvas.width = 128;
+    mfCanvas.height = 128;
+    const mfCtx = mfCanvas.getContext('2d');
+    const mfGrad = mfCtx.createRadialGradient(64, 52, 8, 64, 64, 60);
+    mfGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
+    mfGrad.addColorStop(0.45, 'rgba(235, 253, 255, 0.55)');
+    mfGrad.addColorStop(0.8, 'rgba(220, 251, 255, 0.18)');
+    mfGrad.addColorStop(1.0, 'rgba(220, 251, 255, 0.0)');
+    mfCtx.fillStyle = mfGrad;
+    mfCtx.fillRect(0, 0, 128, 128);
+    // Add frothy whitewater bubbles inside the plume
+    for (let i = 0; i < 28; i++) {
+      const bx = 28 + ((i * 37) % 72);
+      const by = 24 + ((i * 53) % 76);
+      const r = 4 + (i % 5) * 2.2;
+      const bGrad = mfCtx.createRadialGradient(bx, by, 1, bx, by, r);
+      bGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+      bGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      mfCtx.fillStyle = bGrad;
+      mfCtx.beginPath();
+      mfCtx.arc(bx, by, r, 0, Math.PI * 2);
+      mfCtx.fill();
+    }
+    const mouthFoamTex = new THREE.CanvasTexture(mfCanvas);
+    mouthFoamTex.colorSpace = THREE.SRGBColorSpace;
+    mouthFoamTex.needsUpdate = true;
+    const alphaCanvas = document.createElement('canvas');
+    alphaCanvas.width = 4;
+    alphaCanvas.height = 128;
+    const actx = alphaCanvas.getContext('2d');
+    const agrad = actx.createLinearGradient(0, 0, 0, 128);
+    agrad.addColorStop(0.0, '#ffffff');
+    agrad.addColorStop(0.78, '#ffffff');
+    agrad.addColorStop(0.92, '#777777');
+    agrad.addColorStop(1.0, '#000000');
+    actx.fillStyle = agrad;
+    actx.fillRect(0, 0, 4, 128);
+    const streamAlphaTex = new THREE.CanvasTexture(alphaCanvas);
+    streamAlphaTex.wrapS = THREE.ClampToEdgeWrapping;
+    streamAlphaTex.wrapT = THREE.ClampToEdgeWrapping;
+    streamAlphaTex.needsUpdate = true;
+
+    const applyMouthFadeShader = (mat, key) => {
+      mat.customProgramCacheKey = () => key;
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute float aMouthFade;\nvarying float vMouthFade;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMouthFade = aMouthFade;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vMouthFade;')
+          .replace('#include <dithering_fragment>', 'gl_FragColor.a *= vMouthFade;\n#include <dithering_fragment>');
+      };
+      return mat;
+    };
+
+    const waterMat = applyMouthFadeShader(
+      new THREE.MeshStandardMaterial({
+        color: '#6CE8FA',
+        map: causticsTex,
+        emissive: '#1CA5BF',
+        emissiveIntensity: 0.25,
+        roughness: 0.14,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      }),
+      'stream-water-fade'
+    );
+
+    const streamFoamMat = applyMouthFadeShader(
+      new THREE.MeshBasicMaterial({
+        map: foamTex,
+        color: '#EAFCFF',
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+      }),
+      'stream-foam-fade'
+    );
 
     return {
       grassTex,
@@ -1225,6 +1343,8 @@ export function IslandTerrain({ ...props }) {
       stoneBump,
       causticsTex,
       foamTex,
+      mouthFoamTex,
+      streamFoamMat,
       topMat: new THREE.MeshStandardMaterial({
         color: '#FFFFFF',
         map: grassTex,
@@ -1280,16 +1400,7 @@ export function IslandTerrain({ ...props }) {
         roughness: 0.85,
         metalness: 0,
       }),
-      waterMat: new THREE.MeshStandardMaterial({
-        color: '#9DF4FF',
-        map: causticsTex,
-        emissive: '#1CA5BF',
-        emissiveIntensity: 0.35,
-        roughness: 0.22,
-        metalness: 0.05,
-        transparent: true,
-        opacity: 0.86,
-      }),
+      waterMat,
     };
   }, []);
 
@@ -1301,24 +1412,48 @@ export function IslandTerrain({ ...props }) {
     texMats.foamTex.offset.y -= dt * 0.45;
     texMats.foamTex.offset.x = Math.cos(t * 0.7) * 0.07;
 
-    if (foamMatRef.current) {
-      foamMatRef.current.opacity = 0.54 + 0.14 * Math.sin(t * 2.2);
+    if (texMats.streamFoamMat) {
+      texMats.streamFoamMat.opacity = 0.52 + 0.14 * Math.sin(t * 2.2);
     }
-    if (bridgeRippleRef.current) {
-      const pulse = 1 + 0.1 * Math.sin(t * 2.6);
-      bridgeRippleRef.current.scale.set(pulse, 1, pulse);
+    if (mouthPlumeRef.current) {
+      const pulse = 1 + Math.sin(t * 1.9) * 0.08;
+      mouthPlumeRef.current.scale.set(pulse, pulse, 1);
+      if (mouthPlumeRef.current.material) {
+        mouthPlumeRef.current.material.opacity = 0.58 + Math.sin(t * 2.3) * 0.14;
+      }
     }
-    if (springRippleRef.current) {
-      const sp = 0.85 + ((t * 0.65) % 1) * 0.45;
-      springRippleRef.current.scale.set(sp, 1, sp);
+    if (wheelRef.current) {
+      // Bottom paddles travel in local +X (downstream into the ocean bay)
+      wheelRef.current.rotation.z += dt * 1.55;
     }
-    if (bayRippleRef.current) {
-      const bp = 0.92 + 0.14 * Math.sin(t * 2.1 + 1.0);
-      bayRippleRef.current.scale.set(bp, 1, bp);
+    if (wheelWakeARef.current) {
+      const wp = (t * 0.65) % 1;
+      wheelWakeARef.current.position.set(0.28 + wp * 0.85, -0.09, -0.18 - wp * 0.26);
+      wheelWakeARef.current.scale.set(0.8 + wp * 0.7, 1 + wp * 0.35, 1);
+      if (wheelWakeARef.current.material) {
+        wheelWakeARef.current.material.opacity = (1 - wp) * 0.42;
+      }
     }
-    if (fordRippleRef.current) {
-      const fp = 0.94 + 0.1 * Math.sin(t * 2.4 + 0.4);
-      fordRippleRef.current.scale.set(fp, 1, fp);
+    if (wheelWakeBRef.current) {
+      const wp = (t * 0.65 + 0.45) % 1;
+      wheelWakeBRef.current.position.set(0.28 + wp * 0.85, -0.09, 0.18 + wp * 0.26);
+      wheelWakeBRef.current.scale.set(0.8 + wp * 0.7, 1 + wp * 0.35, 1);
+      if (wheelWakeBRef.current.material) {
+        wheelWakeBRef.current.material.opacity = (1 - wp) * 0.42;
+      }
+    }
+    for (let i = 0; i < 10; i++) {
+      const sp = wheelSplashRefs.current[i];
+      if (!sp) continue;
+      const phase = (t * 2.1 + i / 10) % 1;
+      const zSpread = ((i % 5) - 2) * 0.095;
+      const arcY = Math.sin(phase * Math.PI) * (0.14 + (i % 3) * 0.04);
+      const sScale = (1 - Math.abs(phase * 2 - 1) * 0.45) * 0.85;
+      sp.position.set(0.08 + phase * 0.78, -0.095 + arcY, zSpread);
+      sp.scale.setScalar(Math.max(0.15, sScale));
+      if (sp.material) {
+        sp.material.opacity = (1 - phase) * 0.68;
+      }
     }
   });
 
@@ -1371,37 +1506,16 @@ export function IslandTerrain({ ...props }) {
       ))}
 
       {/* Meandering shallow turquoise stream with scrolling caustics */}
-      <mesh geometry={streamGeo} material={texMats.waterMat} receiveShadow />
+      <mesh geometry={streamGeo} material={texMats.waterMat} renderOrder={3} receiveShadow />
 
       {/* Animated stream foam & ripple overlay */}
-      <mesh geometry={foamGeo}>
-        <meshBasicMaterial
-          ref={foamMatRef}
-          map={texMats.foamTex}
-          color="#EAFCFF"
-          transparent
-          opacity={0.52}
-          depthWrite={false}
-        />
-      </mesh>
+      <mesh geometry={foamGeo} material={texMats.streamFoamMat} renderOrder={3} />
 
-      {/* Mossy spring rock pool water & animated ripple at foot of NE High Ridge (8.6, -6.4) */}
+      {/* Mossy spring rock pool water at foot of NE High Ridge (8.6, -6.4) */}
       <group position={[8.6, -0.1, -6.4]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <circleGeometry args={[1.05, 24]} />
           <primitive object={texMats.waterMat} attach="material" />
-        </mesh>
-        <mesh ref={springRippleRef} position={[0, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.28, 0.58, 20]} />
-          <meshBasicMaterial color="#EAFCFF" transparent opacity={0.48} depthWrite={false} />
-        </mesh>
-      </group>
-
-      {/* Subtle ripple collar beneath WoodenFootbridge */}
-      <group position={[bridgeTransform.position[0], -0.22, bridgeTransform.position[2]]} rotation={bridgeTransform.rotation}>
-        <mesh ref={bridgeRippleRef} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.42, 0.76, 18]} />
-          <meshBasicMaterial color="#E6FDFF" transparent opacity={0.42} depthWrite={false} />
         </mesh>
       </group>
 
@@ -1417,17 +1531,19 @@ export function IslandTerrain({ ...props }) {
             </mesh>
           </group>
         ))}
-        <mesh ref={fordRippleRef} position={[6.2, -0.125, 1.8]} rotation={[-Math.PI / 2, 0, 0.2]}>
-          <ringGeometry args={[0.68, 0.95, 22]} />
-          <meshBasicMaterial color="#EAFCFF" transparent opacity={0.38} depthWrite={false} />
-        </mesh>
       </group>
 
-      {/* Expanding foam arc where stream empties into South Cove bay */}
-      <group position={[3.2, -0.31, 10.6]}>
-        <mesh ref={bayRippleRef} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.52, 1.05, 20]} />
-          <meshBasicMaterial color="#EDFEFF" transparent opacity={0.5} depthWrite={false} />
+      {/* Soft radial-feathered whitewater foam delta where stream meets South Cove */}
+      <group position={[3.25, -0.322, 10.65]} rotation={[0, -0.16, 0]}>
+        <mesh ref={mouthPlumeRef} position={[0, -0.005, 0.15]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={3}>
+          <planeGeometry args={[2.6, 2.2]} />
+          <meshBasicMaterial
+            map={texMats.mouthFoamTex}
+            color="#F4FEFF"
+            transparent
+            opacity={0.62}
+            depthWrite={false}
+          />
         </mesh>
       </group>
 
@@ -1436,6 +1552,110 @@ export function IslandTerrain({ ...props }) {
         position={bridgeTransform.position}
         rotation={bridgeTransform.rotation}
       />
+
+      {/* Cantilevered bank-mounted wooden waterwheel at the stream-ocean merge (support grounded on true West grass bank) */}
+      <group position={[3.3, -0.22, 10.18]} rotation={[0, -1.73, 0]}>
+        {/* Natural mossy stone & timber mill-pier on the dry West grass bank (local z = +1.05) */}
+        <group position={[0, 0.12, 1.05]}>
+          <mesh position={[0, 0.05, 0]} scale={[1.05, 0.68, 0.95]} material={texMats.cliffRockMat} castShadow receiveShadow>
+            <dodecahedronGeometry args={[0.42, 0]} />
+          </mesh>
+          <mesh position={[-0.22, -0.02, 0.12]} scale={[0.78, 0.55, 0.72]} material={texMats.cliffEarthBlockMat} castShadow receiveShadow>
+            <dodecahedronGeometry args={[0.36, 0]} />
+          </mesh>
+          <mesh position={[0.20, 0.0, -0.08]} scale={[0.75, 0.52, 0.70]} material={texMats.cliffRockMat} castShadow receiveShadow>
+            <dodecahedronGeometry args={[0.34, 0]} />
+          </mesh>
+          <mesh position={[-0.14, 0.36, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.048, 0.062, 0.44, 7]} />
+            <meshStandardMaterial color="#684327" roughness={0.86} />
+          </mesh>
+          <mesh position={[0.14, 0.36, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.048, 0.062, 0.44, 7]} />
+            <meshStandardMaterial color="#684327" roughness={0.86} />
+          </mesh>
+          <mesh position={[0, 0.52, 0]} castShadow>
+            <boxGeometry args={[0.42, 0.09, 0.20]} />
+            <meshStandardMaterial color="#7A5030" roughness={0.84} />
+          </mesh>
+        </group>
+
+        {/* Horizontal timber support beam cantilevering from the dry West bank pier out to the wheel hub */}
+        <mesh position={[0, 0.42, 0.52]} castShadow receiveShadow>
+          <boxGeometry args={[0.13, 0.13, 1.12]} />
+          <meshStandardMaterial color="#6D482B" roughness={0.85} />
+        </mesh>
+        {/* Diagonal timber knee-brace from West bank pier up to the cantilevered axle beam */}
+        <mesh position={[0, 0.27, 0.64]} rotation={[-0.42, 0, 0]} castShadow>
+          <boxGeometry args={[0.095, 0.095, 0.70]} />
+          <meshStandardMaterial color="#5E3C22" roughness={0.88} />
+        </mesh>
+
+        {/* Rotating wheel with double rims, radial spokes & 8 water-dipping paddles */}
+        <group ref={wheelRef} position={[0, 0.42, 0]}>
+          <mesh position={[0, 0, 0.14]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.068, 0.068, 0.68, 10]} />
+            <meshStandardMaterial color="#8A5A36" roughness={0.82} />
+          </mesh>
+          {[-0.17, 0.17].map((rz, idx) => (
+            <mesh key={`rim-${idx}`} position={[0, 0, rz]} castShadow>
+              <torusGeometry args={[0.50, 0.038, 7, 18]} />
+              <meshStandardMaterial color="#9C6940" roughness={0.8} />
+            </mesh>
+          ))}
+          {[0, 1, 2, 3].map((s) => (
+            <group key={`spoke-${s}`} rotation={[0, 0, (s * Math.PI) / 4]}>
+              {[-0.17, 0.17].map((sz, idx) => (
+                <mesh key={idx} position={[0, 0, sz]} castShadow>
+                  <boxGeometry args={[1.0, 0.045, 0.04]} />
+                  <meshStandardMaterial color="#AD764A" roughness={0.8} />
+                </mesh>
+              ))}
+            </group>
+          ))}
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((p) => {
+            const ang = (p * Math.PI) / 4;
+            return (
+              <group key={`paddle-${p}`} rotation={[0, 0, ang]}>
+                <mesh position={[0.52, 0, 0]} rotation={[0, 0, 0.18]} castShadow>
+                  <boxGeometry args={[0.16, 0.036, 0.42]} />
+                  <meshStandardMaterial color="#B98253" roughness={0.78} />
+                </mesh>
+              </group>
+            );
+          })}
+        </group>
+
+        {/* Diverging V-wake foam streaks & fine paddle spray droplets */}
+        <mesh
+          ref={wheelWakeARef}
+          position={[0.35, -0.09, -0.22]}
+          rotation={[-Math.PI / 2, 0, 0.34]}
+        >
+          <planeGeometry args={[0.72, 0.14]} />
+          <meshBasicMaterial color="#EFFDFF" map={texMats.foamTex} transparent opacity={0.42} depthWrite={false} />
+        </mesh>
+        <mesh
+          ref={wheelWakeBRef}
+          position={[0.35, -0.09, 0.22]}
+          rotation={[-Math.PI / 2, 0, -0.34]}
+        >
+          <planeGeometry args={[0.72, 0.14]} />
+          <meshBasicMaterial color="#EFFDFF" map={texMats.foamTex} transparent opacity={0.42} depthWrite={false} />
+        </mesh>
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+          <mesh
+            key={`splash-${i}`}
+            ref={(el) => {
+              wheelSplashRefs.current[i] = el;
+            }}
+            position={[0.15, -0.08, 0]}
+          >
+            <sphereGeometry args={[0.025, 6, 5]} />
+            <meshBasicMaterial color="#F5FFFF" transparent opacity={0.62} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
 
       {/* Tall NW rocky cliffs with layered mossy stone & lush grassy caps */}
       {nwCliffs.map((c, idx) => (

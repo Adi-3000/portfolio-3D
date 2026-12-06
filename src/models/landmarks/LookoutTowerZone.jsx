@@ -294,17 +294,24 @@ export function LookoutTowerZone({ phaseOffset = 0, ...props }) {
 
   return (
     <group {...props}>
-      {/* Sculpted grassy rocky hillock base grounded at y = 0 */}
-      <mesh position={[0, 0.03, 0]} receiveShadow material={mats.grass}>
-        <cylinderGeometry args={[2.4, 2.65, 0.06, 16]} />
-      </mesh>
-      {/* Low sculpted grassy ridge behind tower */}
-      <mesh position={[-0.1, 0.16, -0.75]} scale={[1.6, 0.42, 1.05]} receiveShadow castShadow material={mats.grass}>
-        <sphereGeometry args={[1.1, 10, 8]} />
-      </mesh>
-      <mesh position={[1.15, 0.24, -0.88]} scale={[1.1, 0.55, 0.95]} receiveShadow castShadow material={mats.grass}>
-        <sphereGeometry args={[0.85, 9, 7]} />
-      </mesh>
+      {/* Mossy stone corner footings grounding each tower leg directly into the hillside */}
+      {[
+        [-baseHalf, -baseHalf],
+        [baseHalf, -baseHalf],
+        [-baseHalf, baseHalf],
+        [baseHalf, baseHalf],
+      ].map(([fx, fz], idx) => (
+        <mesh
+          key={`footing-${idx}`}
+          position={[fx, 0.04, fz]}
+          rotation={[0, idx * 0.9, 0]}
+          castShadow
+          receiveShadow
+          material={idx % 2 === 0 ? mats.stoneDark : mats.stoneLight}
+        >
+          <cylinderGeometry args={[0.17, 0.23, 0.14, 7]} />
+        </mesh>
+      ))}
       {/* Craggy mossy rock outcrops flanking the hillock */}
       <mesh position={[-1.48, 0.44, -0.58]} rotation={[0.2, 0.5, 0.1]} castShadow receiveShadow material={mats.stoneDark}>
         <dodecahedronGeometry args={[0.74, 0]} />
@@ -445,6 +452,19 @@ export function LookoutTowerZone({ phaseOffset = 0, ...props }) {
         <mesh position={[0, 0.48, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow material={mats.woodDark}>
           <cylinderGeometry args={[0.055, 0.055, 2.42, 8]} />
         </mesh>
+        {/* Lookout summit flagpole & amber pennant */}
+        <group position={[0, 0.48, -0.75]}>
+          <mesh position={[0, 0.46, 0]} castShadow material={mats.woodDark}>
+            <cylinderGeometry args={[0.026, 0.032, 0.92, 6]} />
+          </mesh>
+          <mesh position={[0, 0.94, 0]} material={mats.iron}>
+            <sphereGeometry args={[0.045, 8, 6]} />
+          </mesh>
+          <mesh position={[0.24, 0.78, 0]} rotation={[0, 0, -0.08]} castShadow>
+            <boxGeometry args={[0.48, 0.22, 0.025]} />
+            <meshStandardMaterial color="#E66445" roughness={0.68} />
+          </mesh>
+        </group>
         {/* Pitched canvas canopy slopes */}
         <mesh position={[-0.52, 0.25, 0]} rotation={[0, 0, 0.42]} castShadow receiveShadow material={mats.canvasMain}>
           <boxGeometry args={[1.2, 0.045, 2.26]} />

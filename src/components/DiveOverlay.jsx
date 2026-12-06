@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback } from 'react'
+import React, { useMemo, useCallback, useEffect, useState } from 'react'
 import { useWorld } from '../context/WorldContext.jsx'
 import { PROJECTS } from '../data/portfolioData.js'
 
@@ -31,13 +31,27 @@ export function DiveOverlay() {
     openPanel,
   } = useWorld()
 
+  const [localDepth, setLocalDepth] = useState(0)
+
+  // Poll diveDepthRef locally at 10Hz only while diving so WorldContext/3D Canvas never re-render
+  useEffect(() => {
+    if (playerMode !== 'diving') return
+    setLocalDepth(diveDepthRef?.current ?? 0)
+    const id = window.setInterval(() => {
+      const next = diveDepthRef?.current ?? 0
+      setLocalDepth((prev) => (Math.abs(prev - next) > 0.004 ? next : prev))
+    }, 100)
+    return () => window.clearInterval(id)
+  }, [playerMode, diveDepthRef])
+
   const projects = useMemo(() => (Array.isArray(PROJECTS) ? PROJECTS : []), [])
-  const currentDepth = typeof diveDepth === 'number' ? Math.min(1, Math.max(0, diveDepth)) : 0
+  const currentDepth = typeof localDepth === 'number' ? Math.min(1, Math.max(0, localDepth)) : 0
 
   const updateDepth = useCallback(
     (next) => {
       const clamped = Math.min(1, Math.max(0, Number(next) || 0))
       if (diveDepthRef) diveDepthRef.current = clamped
+      setLocalDepth(clamped)
       setDiveDepth?.(clamped)
     },
     [diveDepthRef, setDiveDepth]

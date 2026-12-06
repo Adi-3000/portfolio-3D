@@ -1625,15 +1625,23 @@ export function CropFarmZone({
         </mesh>
       ))}
 
-      {/* Wooden perimeter fence with open front gate */}
+      {/* Wooden perimeter fence with open front gate & rustic archway */}
       {fenceSegments.posts.map((pos, idx) => (
         <FencePost
           key={idx}
           position={pos}
-          height={Math.abs(pos[0]) === 1.0 && pos[2] > 3 ? 0.96 : 0.82}
+          height={Math.abs(pos[0]) === 1.0 && pos[2] > 3 ? 1.52 : 0.82}
           mats={mats}
         />
       ))}
+      <group position={[0, 1.46, 3.8]}>
+        <mesh castShadow receiveShadow material={mats.woodMid}>
+          <boxGeometry args={[2.32, 0.11, 0.13]} />
+        </mesh>
+        <mesh position={[0, -0.14, 0.02]} castShadow material={mats.woodLight}>
+          <boxGeometry args={[0.88, 0.2, 0.05]} />
+        </mesh>
+      </group>
       {fenceSegments.rails.map(([start, end], idx) => (
         <FenceRail key={idx} start={start} end={end} mats={mats} />
       ))}
