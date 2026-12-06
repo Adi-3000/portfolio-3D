@@ -39,6 +39,11 @@ export function WorldProvider({ children }) {
   const [worldReady, setWorldReady] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [timeOfDay, setTimeOfDay] = useState('day') // 'day' | 'twilight'
+  const [qualityMode, setQualityMode] = useState(() =>
+    typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0)
+      ? 'balanced'
+      : 'high'
+  )
   const [discoveredSections, setDiscoveredSections] = useState({
     about: false,
     project: false,
@@ -75,6 +80,10 @@ export function WorldProvider({ children }) {
       solarTargetRef.current = next === 'twilight' ? 0.68 : 0.06
       return next
     })
+  }, [])
+
+  const toggleQualityMode = useCallback(() => {
+    setQualityMode((prev) => (prev === 'high' ? 'balanced' : 'high'))
   }, [])
 
   const closePanel = useCallback(() => {
@@ -188,6 +197,8 @@ export function WorldProvider({ children }) {
       timeOfDay,
       setTimeOfDay,
       toggleTimeOfDay,
+      qualityMode,
+      toggleQualityMode,
       discoveredSections,
     }),
     [
@@ -213,6 +224,8 @@ export function WorldProvider({ children }) {
       timeOfDay,
       setTimeOfDay,
       toggleTimeOfDay,
+      qualityMode,
+      toggleQualityMode,
       discoveredSections,
     ]
   )

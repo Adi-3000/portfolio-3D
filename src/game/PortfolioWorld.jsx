@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three'
@@ -15,7 +15,7 @@ import { IsometricCamera } from './IsometricCamera.jsx'
 import { PlayerController } from './PlayerController.jsx'
 import { WorldInteractions } from './WorldInteractions.jsx'
 import { UnderwaterDiveController } from './UnderwaterDiveController.jsx'
-import { FishingMiniGame } from './FishingMiniGame.jsx'
+const FishingMiniGame = lazy(() => import('./FishingMiniGame.jsx'))
 import {
   BirdFlock,
   CampfireZone,
@@ -335,7 +335,7 @@ const _diveHemiGround = new THREE.Color('#041420')
 const _diveSunColor = new THREE.Color('#5AC4E8')
 const _diveRimColor = new THREE.Color('#2EC4E6')
 
-function DayNightLighting({ isMobile = false }) {
+function DayNightLighting({ isMobile = false, isBalanced = false }) {
   const { solarPhaseRef, solarTargetRef, worldReady, setTimeOfDay, playerMode } = useWorld()
   const ambRef = useRef(null)
   const hemiRef = useRef(null)
@@ -446,7 +446,7 @@ function DayNightLighting({ isMobile = false }) {
         intensity={2.2}
         color="#ffe6b8"
         castShadow
-        shadow-mapSize={isMobile ? [512, 512] : [2048, 2048]}
+        shadow-mapSize={isMobile || isBalanced ? [512, 512] : [1024, 1024]}
         shadow-camera-near={1}
         shadow-camera-far={140}
         shadow-camera-left={-30}
@@ -455,7 +455,7 @@ function DayNightLighting({ isMobile = false }) {
         shadow-camera-bottom={-30}
         shadow-bias={-0.0005}
         shadow-normalBias={0.03}
-        shadow-radius={3}
+        shadow-radius={2}
       />
       <directionalLight ref={rimRef} position={[-32, 22, -32]} intensity={0.75} color="#b8e2ff" />
     </>
@@ -531,8 +531,11 @@ export function PortfolioWorld() {
     incrementEggs,
     setWorldReady,
     timeOfDay,
+    qualityMode,
   } = useWorld()
   const isTwilight = timeOfDay === 'twilight'
+  const isBalanced = qualityMode === 'balanced'
+  const isDiving = playerMode === 'diving'
   const [pettingActive, setPettingActive] = useState(false)
   const [isMobile, setIsMobile] = useState(() => isTouchDevice())
 
@@ -556,9 +559,9 @@ export function PortfolioWorld() {
     <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
       <Canvas
         shadows
-        dpr={isMobile ? [1, 1.25] : [1, 2]}
+        dpr={isBalanced ? [1, 1.15] : isMobile ? [1, 1.25] : [1, 1.5]}
         gl={{
-          antialias: !isMobile,
+          antialias: !isMobile && !isBalanced,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: isTwilight ? 1.0 : 1.06,
@@ -570,16 +573,18 @@ export function PortfolioWorld() {
           setWorldReady?.(true)
         }}
       >
-        <DayNightLighting isMobile={isMobile} />
+        <DayNightLighting isMobile={isMobile} isBalanced={isBalanced} />
 
         <IsometricCamera />
-        <SkyAndFloatingIslands
-          sunRayIntensity={0.14}
-          showClouds
-          showFloatingIslands
-          showBirds={!isTwilight}
-          timeOfDay={timeOfDay}
-        />
+        {!isDiving && (
+          <SkyAndFloatingIslands
+            sunRayIntensity={isBalanced ? 0.08 : 0.14}
+            showClouds
+            showFloatingIslands
+            showBirds={!isTwilight}
+            timeOfDay={timeOfDay}
+          />
+        )}
         <TwilightFireflies />
         <TwilightLanternPools />
 
@@ -617,7 +622,7 @@ export function PortfolioWorld() {
         <LookoutTowerZone position={[13.2, 2.6, -13.0]} rotation={[0, -0.35, 0]} scale={1.2} />
         <FishingAndDiveZone position={[8.2, 0, 14.8]} viewMode="both" isDiving={playerMode === 'diving'} />
 
-        {!isTwilight && (
+        {!isTwilight && !isDiving && (
           <>
             <BirdFlock
               position={[8.0, 14.5, 13.5]}
@@ -647,7 +652,9 @@ export function PortfolioWorld() {
 
         <PlayerController pettingActive={pettingActive} />
         <WorldInteractions onPettingChange={setPettingActive} />
-        <FishingMiniGame />
+        <Suspense fallback={null}>
+          <FishingMiniGame />
+        </Suspense>
         <UnderwaterDiveController />
         <AmbientAudioController />
       </Canvas>

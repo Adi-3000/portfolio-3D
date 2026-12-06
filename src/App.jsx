@@ -3,11 +3,11 @@ import { WorldProvider, useWorld } from './context/WorldContext.jsx'
 import { PortfolioWorld } from './game/PortfolioWorld.jsx'
 import { HUD } from './components/HUD.jsx'
 import { DiveOverlay } from './components/DiveOverlay.jsx'
-import { PortfolioDrawer } from './components/PortfolioDrawer.jsx'
 import { MobileControls } from './components/MobileControls.jsx'
 import { LoadingScreen } from './components/LoadingScreen.jsx'
 
 const AssetShowcase = lazy(() => import('./models/AssetShowcase.jsx'))
+const PortfolioDrawer = lazy(() => import('./components/PortfolioDrawer.jsx'))
 
 function PortfolioShell() {
   const { showAssetShowcase, setShowAssetShowcase, worldReady } = useWorld()
@@ -50,7 +50,9 @@ function PortfolioShell() {
       <HUD />
       <MobileControls />
       <DiveOverlay />
-      <PortfolioDrawer />
+      <Suspense fallback={null}>
+        <PortfolioDrawer />
+      </Suspense>
       <LoadingScreen ready={worldReady} />
     </div>
   )

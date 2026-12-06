@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -1253,9 +1253,9 @@ export function CobblestonePath({
   followTerrain = false,
   ...props
 }) {
-  const { bedGeo, cobbleGeo, stones, mats } = useMemo(() => {
+  const { bedGeo, cobbleGeo, mossGeo, stones, mats } = useMemo(() => {
     if (!points || points.length < 2) {
-      return { bedGeo: null, cobbleGeo: null, stones: [], mats: null };
+      return { bedGeo: null, cobbleGeo: null, mossGeo: null, stones: [], mats: null };
     }
     const vecs = points.map(([x, y = 0, z]) => new THREE.Vector3(x, y, z));
     const curve =
@@ -1388,24 +1388,25 @@ export function CobblestonePath({
     const earthTex = getEarthStrataTexture(2, 2);
     const leafTex = getCartoonFoliageTexture();
 
-    const stoneMats = stoneTints.map(
-      (tint) =>
-        new THREE.MeshStandardMaterial({
-          color: tint,
-          map: stoneTex,
-          bumpMap: stoneBump,
-          bumpScale: 0.032,
-          roughness: 0.85,
-          metalness: 0,
-        })
-    );
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      map: stoneTex,
+      bumpMap: stoneBump,
+      bumpScale: 0.032,
+      roughness: 0.85,
+      metalness: 0,
+    });
+
+    const mossGeo = new THREE.DodecahedronGeometry(0.7, 0);
 
     return {
       bedGeo: dirtBedGeo,
       cobbleGeo: cGeo,
+      mossGeo,
       stones: list,
+      stoneTints,
       mats: {
-        stoneMats,
+        stoneMat,
         bedMat: new THREE.MeshStandardMaterial({
           color: '#FFFFFF',
           map: earthTex,
@@ -1423,6 +1424,49 @@ export function CobblestonePath({
     };
   }, [points, width, followTerrain]);
 
+  const cobbleInstRef = useRef(null);
+  const mossInstRef = useRef(null);
+  const mossCount = useMemo(() => stones.filter((s) => s.hasMoss).length, [stones]);
+
+  useEffect(() => {
+    const cobMesh = cobbleInstRef.current;
+    if (cobMesh && stones.length > 0) {
+      const dummy = new THREE.Object3D();
+      const tintColors = ['#FFF8EB', '#F7E9D2', '#F0E0C6', '#FAF1E0'].map((c) => new THREE.Color(c));
+      for (let i = 0; i < stones.length; i++) {
+        const st = stones[i];
+        dummy.position.set(st.pos[0], st.pos[1], st.pos[2]);
+        dummy.rotation.set(0, st.rotY, 0);
+        dummy.scale.set(st.scale[0], st.scale[1], st.scale[2]);
+        dummy.updateMatrix();
+        cobMesh.setMatrixAt(i, dummy.matrix);
+        cobMesh.setColorAt(i, tintColors[st.matIdx]);
+      }
+      cobMesh.instanceMatrix.needsUpdate = true;
+      if (cobMesh.instanceColor) cobMesh.instanceColor.needsUpdate = true;
+    }
+
+    const mossMesh = mossInstRef.current;
+    if (mossMesh && mossCount > 0) {
+      const dummy = new THREE.Object3D();
+      let mIdx = 0;
+      for (let i = 0; i < stones.length; i++) {
+        const st = stones[i];
+        if (!st.hasMoss) continue;
+        const cos = Math.cos(st.rotY);
+        const sin = Math.sin(st.rotY);
+        const lx = st.scale[0] * 0.42;
+        const lz = st.scale[2] * 0.24;
+        dummy.position.set(st.pos[0] + lx * cos + lz * sin, st.pos[1] + 0.014, st.pos[2] - lx * sin + lz * cos);
+        dummy.rotation.set(0, st.rotY, 0);
+        dummy.scale.set(st.scale[0] * 0.42, 0.022, st.scale[2] * 0.42);
+        dummy.updateMatrix();
+        mossMesh.setMatrixAt(mIdx++, dummy.matrix);
+      }
+      mossMesh.instanceMatrix.needsUpdate = true;
+    }
+  }, [stones, mossCount]);
+
   if (!bedGeo) return null;
 
   return (
@@ -1430,28 +1474,23 @@ export function CobblestonePath({
       {/* Warm packed-earth path bed */}
       <mesh geometry={bedGeo} material={mats.bedMat} receiveShadow />
 
-      {/* Recessed bevelled warm sandstone cobblestones */}
-      {stones.map((st, idx) => (
-        <group key={idx} position={st.pos} rotation={[0, st.rotY, 0]}>
-          <mesh
-            geometry={cobbleGeo}
-            material={mats.stoneMats[st.matIdx]}
-            scale={st.scale}
-            receiveShadow
-            castShadow
-          />
-          {st.hasMoss && (
-            <mesh
-              position={[st.scale[0] * 0.42, 0.014, st.scale[2] * 0.24]}
-              scale={[st.scale[0] * 0.42, 0.022, st.scale[2] * 0.42]}
-              material={mats.mossMat}
-              receiveShadow
-            >
-              <dodecahedronGeometry args={[0.7, 0]} />
-            </mesh>
-          )}
-        </group>
-      ))}
+      {/* Instanced bevelled sandstone cobblestones (cuts hundreds of draw calls & shadow casters) */}
+      {stones.length > 0 && (
+        <instancedMesh
+          ref={cobbleInstRef}
+          args={[cobbleGeo, mats.stoneMat, stones.length]}
+          receiveShadow
+          frustumCulled={false}
+        />
+      )}
+      {mossCount > 0 && (
+        <instancedMesh
+          ref={mossInstRef}
+          args={[mossGeo, mats.mossMat, mossCount]}
+          receiveShadow
+          frustumCulled={false}
+        />
+      )}
     </group>
   );
 }
@@ -2080,6 +2119,353 @@ export function getDenseFoliageColliders() {
   return cols;
 }
 
+const BUSH_LOBE_SPECS = [
+  { pos: [0, 0.34, 0], s: [0.46, 0.38, 0.46], tier: 1 },
+  { pos: [0.28, 0.25, 0.16], s: [0.34, 0.28, 0.34], tier: 0 },
+  { pos: [-0.28, 0.26, 0.18], s: [0.34, 0.28, 0.34], tier: 0 },
+  { pos: [0.04, 0.26, -0.28], s: [0.34, 0.28, 0.34], tier: 0 },
+  { pos: [0.14, 0.48, 0.08], s: [0.31, 0.27, 0.31], tier: 2 },
+  { pos: [-0.14, 0.47, -0.06], s: [0.3, 0.26, 0.3], tier: 2 },
+];
+
+const BERRY_DOT_SPECS = [
+  { p: [0.42, 0.32, 0.34], col: '#E8453C' },
+  { p: [0.47, 0.27, 0.29], col: '#E8453C' },
+  { p: [0.36, 0.36, 0.39], col: '#F5BA36' },
+  { p: [-0.38, 0.31, 0.35], col: '#E8453C' },
+  { p: [-0.33, 0.36, 0.4], col: '#F5BA36' },
+  { p: [0.12, 0.58, 0.24], col: '#E8453C' },
+  { p: [0.18, 0.55, 0.29], col: '#E8453C' },
+  { p: [-0.2, 0.56, -0.16], col: '#F5BA36' },
+  { p: [-0.26, 0.52, -0.11], col: '#E8453C' },
+  { p: [0.12, 0.32, -0.48], col: '#E8453C' },
+  { p: [0.06, 0.36, -0.52], col: '#F5BA36' },
+  { p: [0.44, 0.38, -0.05], col: '#F5BA36' },
+];
+
+function InstancedBushes({ bushes }) {
+  const lobeInstRef = useRef(null);
+  const berryInstRef = useRef(null);
+
+  const { lobeGeo, lobeMat, berryGeo, berryMat, berryBushes } = useMemo(() => {
+    const leafTex = getCartoonFoliageTexture();
+    const leafBump = getFoliageLeafBump(2);
+    return {
+      lobeGeo: getCartoonCloudLobeGeo(0, 'oak'),
+      lobeMat: new THREE.MeshStandardMaterial({
+        color: '#FFFFFF',
+        map: leafTex,
+        bumpMap: leafBump,
+        bumpScale: 0.032,
+        roughness: 0.83,
+        metalness: 0,
+        flatShading: true,
+        vertexColors: true,
+      }),
+      berryGeo: new THREE.SphereGeometry(0.042, 7, 5),
+      berryMat: new THREE.MeshStandardMaterial({
+        color: '#FFFFFF',
+        roughness: 0.62,
+        metalness: 0,
+      }),
+      berryBushes: bushes.filter((b) => b.berries),
+    };
+  }, [bushes]);
+
+  useEffect(() => {
+    const lMesh = lobeInstRef.current;
+    if (lMesh && bushes.length > 0) {
+      const dummy = new THREE.Object3D();
+      const parentObj = new THREE.Object3D();
+      const childObj = new THREE.Object3D();
+      parentObj.add(childObj);
+      const tierCols = ['#D6ECDC', '#EDF9E8', '#FFFFFF'].map((c) => new THREE.Color(c));
+      let idx = 0;
+      for (let i = 0; i < bushes.length; i++) {
+        const b = bushes[i];
+        parentObj.position.set(b.x, b.y, b.z);
+        parentObj.rotation.set(0, b.rotY, 0);
+        parentObj.scale.setScalar(b.scale);
+        parentObj.updateMatrixWorld(true);
+        for (let l = 0; l < BUSH_LOBE_SPECS.length; l++) {
+          const sp = BUSH_LOBE_SPECS[l];
+          childObj.position.set(sp.pos[0], sp.pos[1], sp.pos[2]);
+          childObj.rotation.set(0, l * 1.1, 0);
+          childObj.scale.set(sp.s[0], sp.s[1], sp.s[2]);
+          childObj.updateMatrixWorld(true);
+          dummy.matrix.copy(childObj.matrixWorld);
+          lMesh.setMatrixAt(idx, dummy.matrix);
+          lMesh.setColorAt(idx, tierCols[sp.tier]);
+          idx++;
+        }
+      }
+      lMesh.instanceMatrix.needsUpdate = true;
+      if (lMesh.instanceColor) lMesh.instanceColor.needsUpdate = true;
+    }
+
+    const bMesh = berryInstRef.current;
+    if (bMesh && berryBushes.length > 0) {
+      const parentObj = new THREE.Object3D();
+      const childObj = new THREE.Object3D();
+      parentObj.add(childObj);
+      const col = new THREE.Color();
+      let idx = 0;
+      for (let i = 0; i < berryBushes.length; i++) {
+        const b = berryBushes[i];
+        parentObj.position.set(b.x, b.y, b.z);
+        parentObj.rotation.set(0, b.rotY, 0);
+        parentObj.scale.setScalar(b.scale);
+        parentObj.updateMatrixWorld(true);
+        for (let d = 0; d < BERRY_DOT_SPECS.length; d++) {
+          const dot = BERRY_DOT_SPECS[d];
+          childObj.position.set(dot.p[0], dot.p[1], dot.p[2]);
+          childObj.rotation.set(0, 0, 0);
+          childObj.scale.setScalar(1);
+          childObj.updateMatrixWorld(true);
+          bMesh.setMatrixAt(idx, childObj.matrixWorld);
+          bMesh.setColorAt(idx, col.set(dot.col));
+          idx++;
+        }
+      }
+      bMesh.instanceMatrix.needsUpdate = true;
+      if (bMesh.instanceColor) bMesh.instanceColor.needsUpdate = true;
+    }
+  }, [bushes, berryBushes]);
+
+  return (
+    <group>
+      {bushes.length > 0 && (
+        <instancedMesh
+          ref={lobeInstRef}
+          args={[lobeGeo, lobeMat, bushes.length * BUSH_LOBE_SPECS.length]}
+          receiveShadow
+          frustumCulled={false}
+        />
+      )}
+      {berryBushes.length > 0 && (
+        <instancedMesh
+          ref={berryInstRef}
+          args={[berryGeo, berryMat, berryBushes.length * BERRY_DOT_SPECS.length]}
+          frustumCulled={false}
+        />
+      )}
+    </group>
+  );
+}
+
+function InstancedFerns({ ferns }) {
+  const instRef = useRef(null);
+  const frondsPerCluster = 7;
+
+  const { frondGeo, frondMat } = useMemo(() => {
+    const segs = 12;
+    const positions = [];
+    const colors = [];
+    const uvs = [];
+    const indices = [];
+    const cBase = new THREE.Color('#34763B');
+    const cMid = new THREE.Color('#58AC3C');
+    const cTip = new THREE.Color('#92DD5B');
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i <= segs; i++) {
+      const f = i / segs;
+      const z = f * 0.68;
+      const y = 0.38 * Math.sin(f * Math.PI * 0.74) + f * 0.04;
+      const envelope = Math.sin(Math.pow(f, 0.68) * Math.PI) * (1 - 0.14 * f);
+      const scallop = 0.55 + 0.45 * Math.abs(Math.sin(f * Math.PI * 6.5));
+      const halfW = i === 0 ? 0.014 : 0.17 * envelope * scallop;
+      const vLift = halfW * 0.28;
+      if (f < 0.5) tmp.copy(cBase).lerp(cMid, f * 2);
+      else tmp.copy(cMid).lerp(cTip, (f - 0.5) * 2);
+      positions.push(-halfW, y + vLift, z, 0, y, z, halfW, y + vLift, z);
+      uvs.push(0, f, 0.5, f, 1, f);
+      for (let k = 0; k < 3; k++) colors.push(tmp.r, tmp.g, tmp.b);
+      if (i < segs) {
+        const r0 = i * 3;
+        const r1 = (i + 1) * 3;
+        indices.push(r0, r0 + 1, r1 + 1, r0, r1 + 1, r1);
+        indices.push(r0 + 1, r0 + 2, r1 + 2, r0 + 1, r1 + 2, r1 + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+
+    return {
+      frondGeo: geo,
+      frondMat: new THREE.MeshStandardMaterial({
+        color: '#FFFFFF',
+        map: getCartoonFoliageTexture(),
+        roughness: 0.82,
+        metalness: 0,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+      }),
+    };
+  }, []);
+
+  useEffect(() => {
+    const mesh = instRef.current;
+    if (!mesh || ferns.length === 0) return;
+    const parentObj = new THREE.Object3D();
+    const childObj = new THREE.Object3D();
+    parentObj.add(childObj);
+    let idx = 0;
+    for (let i = 0; i < ferns.length; i++) {
+      const f = ferns[i];
+      parentObj.position.set(f.x, f.y, f.z);
+      parentObj.rotation.set(0, f.rotY, 0);
+      parentObj.scale.setScalar(f.scale);
+      parentObj.updateMatrixWorld(true);
+      for (let k = 0; k < frondsPerCluster; k++) {
+        const yaw = (k / frondsPerCluster) * Math.PI * 2 + (k % 2) * 0.2;
+        const pitch = k % 2 === 0 ? -0.05 : 0.18;
+        const sc = k % 2 === 0 ? 1.0 : 0.82;
+        childObj.position.set(0, 0, 0);
+        childObj.rotation.set(pitch, yaw, 0);
+        childObj.scale.setScalar(sc);
+        childObj.updateMatrixWorld(true);
+        mesh.setMatrixAt(idx++, childObj.matrixWorld);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [ferns]);
+
+  if (ferns.length === 0) return null;
+  return (
+    <instancedMesh
+      ref={instRef}
+      args={[frondGeo, frondMat, ferns.length * frondsPerCluster]}
+      receiveShadow
+      frustumCulled={false}
+    />
+  );
+}
+
+function InstancedRocks({ rocks }) {
+  const rockInstRef = useRef(null);
+  const mossInstRef = useRef(null);
+
+  const { rockGeo, rockMat, mossGeo, mossMat, expanded } = useMemo(() => {
+    const rockItems = [];
+    const mossItems = [];
+    for (let i = 0; i < rocks.length; i++) {
+      const r = rocks[i];
+      const v = Math.abs(Math.floor(r.variant)) % 3;
+      const list =
+        v === 1
+          ? [
+              { pos: [0, 0.4, 0], scale: [0.78, 0.56, 0.68], rot: [0.1, 0.4, 0.05], moss: true },
+              { pos: [0.68, 0.24, 0.28], scale: [0.46, 0.34, 0.42], rot: [0.2, 1.1, -0.1], moss: true },
+              { pos: [-0.55, 0.17, -0.3], scale: [0.35, 0.25, 0.32], rot: [-0.1, 0.8, 0.15], moss: false },
+            ]
+          : v === 2
+            ? [
+                { pos: [-0.15, 0.46, 0], scale: [0.68, 0.65, 0.62], rot: [0.05, 1.2, -0.08], moss: true },
+                { pos: [0.55, 0.29, -0.15], scale: [0.52, 0.4, 0.48], rot: [-0.15, 0.3, 0.1], moss: true },
+                { pos: [-0.62, 0.15, 0.42], scale: [0.32, 0.22, 0.28], rot: [0.1, 2.0, 0], moss: false },
+                { pos: [0.15, 0.14, 0.55], scale: [0.28, 0.2, 0.26], rot: [0, 0.5, 0.1], moss: false },
+              ]
+            : [
+                { pos: [0, 0.37, 0], scale: [0.85, 0.52, 0.72], rot: [0.08, 0.25, -0.05], moss: true },
+                { pos: [-0.65, 0.23, 0.25], scale: [0.44, 0.32, 0.4], rot: [0.15, 0.9, 0.1], moss: true },
+                { pos: [0.58, 0.17, -0.25], scale: [0.36, 0.24, 0.34], rot: [-0.1, 1.5, -0.1], moss: false },
+              ];
+      for (let k = 0; k < list.length; k++) {
+        rockItems.push({ parent: r, sub: list[k] });
+        if (list[k].moss) mossItems.push({ parent: r, sub: list[k] });
+      }
+    }
+    return {
+      rockGeo: new THREE.DodecahedronGeometry(0.78, 0),
+      rockMat: new THREE.MeshStandardMaterial({
+        color: '#FFFFFF',
+        map: getMossyStoneTexture('mossy', 1, 1),
+        bumpMap: getStoneBumpTexture(1, 1),
+        bumpScale: 0.05,
+        roughness: 0.86,
+        metalness: 0,
+        flatShading: true,
+      }),
+      mossGeo: getOrganicLeafClusterGeo(1),
+      mossMat: new THREE.MeshStandardMaterial({
+        color: '#FFFFFF',
+        map: getCartoonFoliageTexture(),
+        roughness: 0.84,
+        metalness: 0,
+        vertexColors: true,
+      }),
+      expanded: { rockItems, mossItems },
+    };
+  }, [rocks]);
+
+  useEffect(() => {
+    const parentObj = new THREE.Object3D();
+    const childObj = new THREE.Object3D();
+    parentObj.add(childObj);
+
+    const rMesh = rockInstRef.current;
+    if (rMesh && expanded.rockItems.length > 0) {
+      for (let i = 0; i < expanded.rockItems.length; i++) {
+        const { parent, sub } = expanded.rockItems[i];
+        parentObj.position.set(parent.x, parent.y, parent.z);
+        parentObj.rotation.set(0, parent.rotY, 0);
+        parentObj.scale.setScalar(parent.scale);
+        parentObj.updateMatrixWorld(true);
+        childObj.position.set(sub.pos[0], sub.pos[1], sub.pos[2]);
+        childObj.rotation.set(sub.rot[0], sub.rot[1], sub.rot[2]);
+        childObj.scale.set(sub.scale[0], sub.scale[1], sub.scale[2]);
+        childObj.updateMatrixWorld(true);
+        rMesh.setMatrixAt(i, childObj.matrixWorld);
+      }
+      rMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    const mMesh = mossInstRef.current;
+    if (mMesh && expanded.mossItems.length > 0) {
+      for (let i = 0; i < expanded.mossItems.length; i++) {
+        const { parent, sub } = expanded.mossItems[i];
+        parentObj.position.set(parent.x, parent.y, parent.z);
+        parentObj.rotation.set(0, parent.rotY, 0);
+        parentObj.scale.setScalar(parent.scale);
+        parentObj.updateMatrixWorld(true);
+        childObj.position.set(sub.pos[0], sub.pos[1] + sub.scale[1] * 0.52, sub.pos[2]);
+        childObj.rotation.set(sub.rot[0], sub.rot[1], sub.rot[2]);
+        childObj.scale.set(sub.scale[0] * 0.62, sub.scale[1] * 0.22, sub.scale[2] * 0.6);
+        childObj.updateMatrixWorld(true);
+        mMesh.setMatrixAt(i, childObj.matrixWorld);
+      }
+      mMesh.instanceMatrix.needsUpdate = true;
+    }
+  }, [expanded]);
+
+  return (
+    <group>
+      {expanded.rockItems.length > 0 && (
+        <instancedMesh
+          ref={rockInstRef}
+          args={[rockGeo, rockMat, expanded.rockItems.length]}
+          castShadow
+          receiveShadow
+          frustumCulled={false}
+        />
+      )}
+      {expanded.mossItems.length > 0 && (
+        <instancedMesh
+          ref={mossInstRef}
+          args={[mossGeo, mossMat, expanded.mossItems.length]}
+          receiveShadow
+          frustumCulled={false}
+        />
+      )}
+    </group>
+  );
+}
+
 export function IslandDenseFoliage({ ...props }) {
   const { timeOfDay } = useWorld();
   const isTwilight = timeOfDay === 'twilight';
@@ -2114,36 +2500,9 @@ export function IslandDenseFoliage({ ...props }) {
         />
       ))}
 
-      {bushes.map((b, idx) => (
-        <BushCluster
-          key={`bu-${idx}`}
-          phaseOffset={b.phase}
-          berries={b.berries}
-          position={[b.x, b.y, b.z]}
-          rotation={[0, b.rotY, 0]}
-          scale={b.scale}
-        />
-      ))}
-
-      {ferns.map((f, idx) => (
-        <FernCluster
-          key={`fn-${idx}`}
-          phaseOffset={f.phase}
-          position={[f.x, f.y, f.z]}
-          rotation={[0, f.rotY, 0]}
-          scale={f.scale}
-        />
-      ))}
-
-      {rocks.map((r, idx) => (
-        <RockCluster
-          key={`rk-${idx}`}
-          variant={r.variant}
-          position={[r.x, r.y, r.z]}
-          rotation={[0, r.rotY, 0]}
-          scale={r.scale}
-        />
-      ))}
+      <InstancedBushes bushes={bushes} />
+      <InstancedFerns ferns={ferns} />
+      <InstancedRocks rocks={rocks} />
 
       {signposts.map((s, idx) => (
         <WoodenSignpost key={`sp-${idx}`} position={[s.x, s.y, s.z]} rotation={[0, s.rotY, 0]} />

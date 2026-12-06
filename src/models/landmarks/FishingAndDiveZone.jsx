@@ -1,6 +1,7 @@
 import { memo, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { useWorld } from '../../context/WorldContext.jsx'
 import {
   getToonGradient,
   getWoodPlankTexture,
@@ -946,6 +947,7 @@ function ShorelineEdge() {
 }
 
 function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }) {
+  const { playerPosRef, diveDepthRef } = useWorld()
   const surfaceGeoRef = useRef(null)
   const foamNorthRef = useRef(null)
   const foamWestRef = useRef(null)
@@ -1022,6 +1024,8 @@ function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }
   }, [width, depth])
 
   useFrame(({ clock }) => {
+    const p = playerPosRef?.current
+    if (p && Math.hypot(p.x - 9.8, p.z - 16.1) > 22) return
     const t = clock.getElapsedTime()
 
     // Counter-scrolling dual caustic layers for organic water depth
@@ -1053,9 +1057,14 @@ function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }
       shimmerRef.current.position.y = -0.39 + Math.sin(t * 1.4) * 0.014
     }
 
+    // Skip expensive vertex wave math when player is far away on the island or deep underwater
+    const pPos = playerPosRef?.current
+    const isFarFromBay = pPos && Math.hypot(pPos.x - 9.8, pPos.z - 16.1) > 20
+    const isDeepUnderwater = (diveDepthRef?.current ?? 0) > 0.35
+
     // Mutate vertex wave displacement, analytical normals & crest-to-trough shading in-place
     const geo = surfaceGeoRef.current
-    if (geo) {
+    if (geo && !isFarFromBay && !isDeepUnderwater) {
       if (!geo.attributes.color) {
         geo.setAttribute('color', new THREE.BufferAttribute(baseGrid.colors, 3))
       }
@@ -1643,6 +1652,7 @@ function BrainCoral({ position, color, scale = 1, stoneMat, toonGrad }) {
 }
 
 function BioluminescentCoralsAndKelp() {
+  const { playerPosRef } = useWorld()
   const kelpGroupRef = useRef(null)
 
   const toonGrad = useMemo(() => getToonGradient(4), [])
@@ -1686,6 +1696,8 @@ function BioluminescentCoralsAndKelp() {
   )
 
   useFrame(({ clock }) => {
+    const p = playerPosRef?.current
+    if (p && Math.hypot(p.x - 9.8, p.z - 16.1) > 22) return
     const t = clock.getElapsedTime()
     if (kelpGroupRef.current) {
       const stalks = kelpGroupRef.current.children
@@ -1745,6 +1757,7 @@ function BioluminescentCoralsAndKelp() {
 }
 
 function RisingBubbles({ count = 48 }) {
+  const { playerPosRef } = useWorld()
   const meshRef = useRef(null)
 
   const bubbleData = useMemo(() => {
@@ -1790,6 +1803,8 @@ function RisingBubbles({ count = 48 }) {
 
   useFrame(({ clock }) => {
     if (!meshRef.current) return
+    const p = playerPosRef?.current
+    if (p && Math.hypot(p.x - 9.8, p.z - 16.1) > 22) return
     const t = clock.getElapsedTime()
     for (let i = 0; i < count; i++) {
       const span = 11.6

@@ -97,6 +97,8 @@ export function HUD() {
     toggleSound,
     timeOfDay,
     toggleTimeOfDay,
+    qualityMode,
+    toggleQualityMode,
     discoveredSections,
   } = useWorld()
 
@@ -527,6 +529,27 @@ export function HUD() {
             }}
           >
             {soundEnabled ? '🔊' : '🔇'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleQualityMode}
+            title="Toggle Graphics Quality (High / Balanced)"
+            style={{
+              cursor: 'pointer',
+              background: qualityMode === 'balanced' ? 'rgba(34, 48, 56, 0.85)' : 'rgba(251, 244, 228, 0.88)',
+              color: qualityMode === 'balanced' ? '#9FF8FF' : THEME.slate,
+              border: `1.5px solid ${THEME.border}`,
+              borderRadius: '999px',
+              padding: isMobile ? '4px 8px' : '6px 10px',
+              fontSize: isMobile ? '11px' : '12px',
+              fontWeight: 700,
+              boxShadow: '0 4px 12px rgba(24, 34, 40, 0.14)',
+              backdropFilter: 'blur(6px)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {isMobile ? (qualityMode === 'balanced' ? '⚡' : '✦') : (qualityMode === 'balanced' ? '⚡ Eco' : '✦ High')}
           </button>
 
           <button
