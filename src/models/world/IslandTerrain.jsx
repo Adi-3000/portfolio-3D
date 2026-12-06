@@ -42,42 +42,44 @@ export const STREAM_CONTROL_POINTS = [
 
 // Path centerlines matching tightened world layout so terrain vertex colors blend warmly along all 5 routes
 export const PATH_POLYLINES = [
-  // 1. Campfire <-> West Valley Crop Farm (-14.2, 0, 3.2)
+  // 1. Campfire <-> West Valley Crop Farm open front archway (-10.45, 0, 4.0)
   [
     [-1.8, 1.0],
-    [-5.6, 1.8],
-    [-9.8, 3.0],
+    [-5.6, 2.0],
+    [-8.6, 3.2],
+    [-10.45, 4.0],
   ],
-  // 2. Campfire <-> East Orchard Chicken Farm (14.2, 0, 2.8) via mossy stepping-stone ford at (6.2, 1.8)
+  // 2. Campfire <-> East Orchard Chicken Farm open front gate (10.35, 0, 1.4) via stepping-stone ford at (6.2, 1.8)
   [
     [1.8, 0.8],
     [3.8, 1.2],
     [6.2, 1.8],
-    [8.8, 2.3],
-    [10.6, 2.6],
+    [8.4, 1.6],
+    [10.35, 1.4],
   ],
-  // 3. Campfire <-> NW Sacred Grove Rune Shrine (-13.0, 0.7, -12.5)
+  // 3. Campfire <-> NW Sacred Grove Rune Shrine bottom step (-12.3, 0.7, -10.4)
   [
     [-1.6, -1.0],
     [-5.2, -4.6],
     [-8.8, -8.2],
-    [-10.8, -10.2],
+    [-12.3, -10.4],
   ],
-  // 4. Campfire <-> NE High Ridge Lookout Tower (13.2, 2.6, -13.0)
+  // 4. Campfire <-> NE High Ridge Lookout Tower ladder entrance (11.9, 2.6, -11.6)
   [
     [1.5, -1.0],
     [4.8, -4.4],
     [8.2, -7.8],
     [10.6, -10.4],
+    [11.9, -11.6],
   ],
-  // 5. Campfire -> WoodenFootbridge (~3.6, 8.4) -> South Cove Fishing Pier (8.2, 0, 14.8)
+  // 5. Campfire -> WoodenFootbridge -> South Cove Fishing Pier entry planks (8.0, 0, 10.75)
   [
     [0.8, 2.2],
     [1.4, 5.2],
     [2.2, 8.0],
     [5.0, 8.8],
     [6.4, 9.6],
-    [7.5, 10.4],
+    [8.0, 10.75],
   ],
 ];
 
@@ -1211,6 +1213,9 @@ export function IslandTerrain({ ...props }) {
       { pos: [5.2, 0.02, 4.8], scale: [0.48, 0.32, 0.44] },
       { pos: [2.15, -0.06, 9.95], scale: [0.40, 0.26, 0.38] },
       { pos: [4.35, -0.06, 9.85], scale: [0.42, 0.28, 0.38] },
+      // SE ocean-cliff corner seal boulders (tucks right glass tank corner cleanly into cliff)
+      { pos: [17.15, -0.14, 10.18], scale: [0.92, 0.72, 0.88] },
+      { pos: [17.32, -0.52, 10.48], scale: [0.78, 0.65, 0.76] },
     ];
 
     // --- 6. Bridge placement perpendicular across the stream near (2.3, 0, 4.95) ---

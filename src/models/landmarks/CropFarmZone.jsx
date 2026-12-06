@@ -1630,11 +1630,11 @@ export function CropFarmZone({
         <FencePost
           key={idx}
           position={pos}
-          height={Math.abs(pos[0]) === 1.0 && pos[2] > 3 ? 1.52 : 0.82}
+          height={Math.abs(pos[0]) === 1.0 && pos[2] > 3 ? 2.15 : 0.82}
           mats={mats}
         />
       ))}
-      <group position={[0, 1.46, 3.8]}>
+      <group position={[0, 2.08, 3.8]}>
         <mesh castShadow receiveShadow material={mats.woodMid}>
           <boxGeometry args={[2.32, 0.11, 0.13]} />
         </mesh>
@@ -1954,8 +1954,8 @@ export function CropFarmZone({
         </group>
       ))}
 
-      {/* Rustic tool shed in back-left corner */}
-      <ToolShed position={[-2.85, 0, -2.45]} rotation={[0, 0.22, 0]} mats={mats} />
+      {/* Rustic tool shed facing the isometric camera */}
+      <ToolShed position={[-2.75, 0, -2.45]} rotation={[0, -1.15, 0]} mats={mats} />
 
       {/* Interactive Seed Selection Rack */}
       <SeedSelectionRack selectedSeed={activeSeed} onSelectSeed={handleSelectSeed} mats={mats} />

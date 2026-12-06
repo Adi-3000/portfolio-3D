@@ -21,42 +21,6 @@ import {
 // ---------------------------------------------------------------------------
 const _localTexCache = new Map()
 
-function getGodRayTexture() {
-  if (_localTexCache.has('godray')) return _localTexCache.get('godray')
-  const canvas = document.createElement('canvas')
-  canvas.width = 128
-  canvas.height = 256
-  const ctx = canvas.getContext('2d')
-
-  // Vertical soft fade (bright near surface, fading gently to seabed)
-  const vGrad = ctx.createLinearGradient(0, 0, 0, 256)
-  vGrad.addColorStop(0.0, 'rgba(180, 252, 255, 0.0)')
-  vGrad.addColorStop(0.14, 'rgba(160, 250, 255, 0.85)')
-  vGrad.addColorStop(0.55, 'rgba(90, 238, 255, 0.42)')
-  vGrad.addColorStop(1.0, 'rgba(46, 232, 255, 0.0)')
-  ctx.fillStyle = vGrad
-  ctx.fillRect(0, 0, 128, 256)
-
-  // Soft single diffused sunbeam gradient (no hard vertical bars)
-  ctx.globalCompositeOperation = 'source-atop'
-  const hGrad = ctx.createLinearGradient(0, 0, 128, 0)
-  hGrad.addColorStop(0.0, 'rgba(255,255,255,0.0)')
-  hGrad.addColorStop(0.25, 'rgba(255,255,255,0.55)')
-  hGrad.addColorStop(0.5, 'rgba(255,255,255,1.0)')
-  hGrad.addColorStop(0.75, 'rgba(255,255,255,0.55)')
-  hGrad.addColorStop(1.0, 'rgba(255,255,255,0.0)')
-  ctx.fillStyle = hGrad
-  ctx.fillRect(0, 0, 128, 256)
-
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.wrapS = THREE.RepeatWrapping
-  tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.needsUpdate = true
-  _localTexCache.set('godray', tex)
-  return tex
-}
-
 function getDepthWallTexture(shallow = false) {
   const key = shallow ? 'depthWallShallowV2' : 'depthWallDeepV2'
   if (_localTexCache.has(key)) return _localTexCache.get(key)
@@ -998,8 +962,6 @@ function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }
     return tex
   }, [])
 
-  const rippleBumpTex = useMemo(() => createSoftOceanRippleTexture(5, 4), [])
-
   const shimmerTex = useMemo(() => {
     const tex = getWaterCausticsTexture(5, 4).clone()
     tex.needsUpdate = true
@@ -1130,18 +1092,16 @@ function WaterSurface({ width = BAY_EXPANDED_WIDTH, depth = BAY_EXPANDED_DEPTH }
   return (
     <group position={[BAY_OFFSET_X, 0, BAY_OFFSET_Z]}>
       {/* Crystal-clear turquoise ocean surface unified with stream caustics so underwater depth is visible */}
-      <mesh position={[0, -0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2} receiveShadow>
+      <mesh position={[0, -0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
         <planeGeometry ref={surfaceGeoRef} args={[width, depth, segX, segZ]} />
         <meshStandardMaterial
           color="#FFFFFF"
           vertexColors
           map={causticsTex}
-          bumpMap={rippleBumpTex}
-          bumpScale={0.03}
           emissive="#1CA5BF"
           emissiveIntensity={0.14}
-          roughness={0.05}
-          metalness={0.25}
+          roughness={0.08}
+          metalness={0.18}
           transparent
           opacity={0.48}
           depthWrite={false}
@@ -1780,52 +1740,6 @@ function BioluminescentCoralsAndKelp() {
       <BrainCoral position={[-3.9, -12.46, 1.15]} color="#FF6FA5" scale={1.0} stoneMat={stoneMat} toonGrad={toonGrad} />
       <BrainCoral position={[3.85, -12.46, 0.85]} color="#2EE8FF" scale={1.08} stoneMat={stoneMat} toonGrad={toonGrad} />
       <BrainCoral position={[-1.15, -12.46, -2.05]} color="#FF8A4C" scale={0.95} stoneMat={stoneMat} toonGrad={toonGrad} />
-    </group>
-  )
-}
-
-function UnderwaterGodRays() {
-  const raysRef = useRef(null)
-  const rayTex = useMemo(() => getGodRayTexture(), [])
-
-  const rays = useMemo(
-    () => [
-      { pos: [-2.8, -6.0, -0.8], rot: [0.06, 0.2, -0.18], topR: 0.45, botR: 1.85, h: 11.4, phase: 0.0 },
-      { pos: [-0.4, -6.1, 0.4], rot: [0.08, -0.1, -0.16], topR: 0.55, botR: 2.15, h: 11.5, phase: 1.2 },
-      { pos: [1.9, -6.05, -0.5], rot: [0.04, 0.15, -0.2], topR: 0.5, botR: 2.0, h: 11.4, phase: 2.4 },
-      { pos: [3.2, -5.95, 1.1], rot: [-0.05, 0.1, -0.15], topR: 0.4, botR: 1.7, h: 11.2, phase: 3.6 },
-    ],
-    []
-  )
-
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime()
-    if (raysRef.current) {
-      const children = raysRef.current.children
-      for (let i = 0; i < children.length; i++) {
-        const phase = rays[i].phase
-        children[i].material.opacity = 0.11 + Math.sin(t * 0.9 + phase) * 0.04
-        children[i].rotation.z = rays[i].rot[2] + Math.sin(t * 0.55 + phase) * 0.025
-      }
-    }
-  })
-
-  return (
-    <group ref={raysRef}>
-      {rays.map((r, idx) => (
-        <mesh key={idx} position={r.pos} rotation={r.rot}>
-          <cylinderGeometry args={[r.topR, r.botR, r.h, 16, 1, true]} />
-          <meshBasicMaterial
-            color="#8CF9FF"
-            map={rayTex}
-            transparent
-            opacity={0.13}
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ))}
     </group>
   )
 }

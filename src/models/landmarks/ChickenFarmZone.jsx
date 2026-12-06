@@ -244,6 +244,30 @@ function RaisedCoop({ position = [1.05, 0, -1.05], rotation = [0, -0.24, 0], mat
         <boxGeometry args={[0.57, 0.07, 0.05]} />
       </mesh>
 
+      {/* Hanging warm lantern beside the coop doorway */}
+      <group position={[0.42, 1.34, 0.63]}>
+        <mesh position={[0, 0.02, -0.04]} castShadow material={mats.woodDark}>
+          <boxGeometry args={[0.04, 0.04, 0.14]} />
+        </mesh>
+        <mesh position={[0, -0.05, 0.01]} castShadow>
+          <cylinderGeometry args={[0.045, 0.058, 0.035, 6]} />
+          <meshStandardMaterial color="#3A3836" roughness={0.65} metalness={0.4} />
+        </mesh>
+        <mesh position={[0, -0.11, 0.01]}>
+          <cylinderGeometry args={[0.042, 0.036, 0.10, 6]} />
+          <meshStandardMaterial
+            color="#FFF2BD"
+            emissive="#FFB347"
+            emissiveIntensity={1.65}
+            roughness={0.25}
+          />
+        </mesh>
+        <mesh position={[0, -0.17, 0.01]} castShadow>
+          <cylinderGeometry args={[0.048, 0.04, 0.024, 6]} />
+          <meshStandardMaterial color="#3A3836" roughness={0.65} metalness={0.4} />
+        </mesh>
+      </group>
+
       {/* Hinged coop door swung open to the left */}
       <group position={[-0.24, 1.04, 0.59]} rotation={[0, -1.15, 0]}>
         <mesh position={[0.21, 0, 0]} castShadow material={mats.woodLight}>
@@ -1245,13 +1269,13 @@ export function ChickenFarmZone({
         </mesh>
       </group>
 
-      {/* Raised weathered timber chicken coop & slatted ramp */}
-      <RaisedCoop position={[1.45, 0, -1.65]} rotation={[0, -0.24, 0]} mats={mats} />
+      {/* Raised weathered timber chicken coop & slatted ramp in top-right corner facing the camera */}
+      <RaisedCoop position={[-1.85, 0, -1.75]} rotation={[0, 1.35, 0]} mats={mats} />
 
-      {/* Golden straw bales */}
-      <HayBale position={[2.55, 0, 0.65]} rotation={[0, -0.35, 0]} mats={mats} />
-      <HayBale position={[-2.65, 0, -2.05]} rotation={[0, 0.2, 0]} mats={mats} />
-      <HayBale position={[-2.55, 0.44, -2.08]} rotation={[0, -0.15, 0]} scale={0.88} mats={mats} />
+      {/* Golden straw bales (front-left single + front-right stacked pair) */}
+      <HayBale position={[2.55, 0, 0.85]} rotation={[0, -0.35, 0]} mats={mats} />
+      <HayBale position={[2.45, 0, -1.95]} rotation={[0, 0.25, 0]} mats={mats} />
+      <HayBale position={[2.42, 0.44, -1.98]} rotation={[0, -0.15, 0]} scale={0.88} mats={mats} />
 
       {/* Interactive grain-filled wooden trough, burlap grain sack & poultry waterer */}
       <FeedTrough
@@ -1266,7 +1290,7 @@ export function ChickenFarmZone({
         mats={mats}
         onFeedClick={handleScatterFeed}
       />
-      <PoultryWaterer position={[-2.1, 0, 1.05]} mats={mats} />
+      <PoultryWaterer position={[-1.65, 0, 2.05]} mats={mats} />
 
       {/* Interactive wooden Egg Bucket near the coop gate */}
       <EggBucket

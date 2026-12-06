@@ -1464,13 +1464,14 @@ export function CobblestonePath({
 export function IslandConnectedPaths({ ...props }) {
   const routes = useMemo(
     () => [
-      // 1. Campfire <-> West Valley Crop Farm (-14.2, 0, 3.2)
+      // 1. Campfire <-> West Valley Crop Farm open front archway (-10.45, 0, 4.0)
       {
         width: 1.32,
         points: [
           [-1.8, 0, 1.0],
-          [-5.6, 0, 1.8],
-          [-9.8, 0, 3.0],
+          [-5.6, 0, 2.0],
+          [-8.6, 0, 3.2],
+          [-10.45, 0, 4.0],
         ],
       },
       // 2a. Campfire -> West Bank of Stepping-Stone Ford (6.2, 1.8)
@@ -1482,26 +1483,26 @@ export function IslandConnectedPaths({ ...props }) {
           [5.2, 0, 1.6],
         ],
       },
-      // 2b. East Bank of Stepping-Stone Ford -> East Orchard Chicken Farm (14.2, 0, 2.8)
+      // 2b. East Bank of Stepping-Stone Ford -> East Orchard Chicken Farm open front gate (10.35, 0, 1.4)
       {
         width: 1.26,
         points: [
-          [7.2, 0, 2.0],
-          [9.2, 0, 2.4],
-          [10.6, 0, 2.6],
+          [7.2, 0, 1.7],
+          [8.8, 0, 1.55],
+          [10.35, 0, 1.4],
         ],
       },
-      // 3. Campfire <-> NW Sacred Grove Rune Shrine (-13.0, 0.7, -12.5)
+      // 3. Campfire <-> NW Sacred Grove Rune Shrine bottom step (-12.3, 0.7, -10.4)
       {
         width: 1.28,
         points: [
           [-1.6, 0, -1.0],
           [-5.2, 0, -4.6],
           [-8.8, 0, -8.2],
-          [-10.8, 0, -10.2],
+          [-12.3, 0, -10.4],
         ],
       },
-      // 4. Campfire <-> NE High Ridge Lookout Tower (13.2, 2.6, -13.0)
+      // 4. Campfire <-> NE High Ridge Lookout Tower ladder entrance (11.9, 2.6, -11.6)
       {
         width: 1.28,
         points: [
@@ -1509,6 +1510,7 @@ export function IslandConnectedPaths({ ...props }) {
           [4.8, 0, -4.4],
           [8.2, 0, -7.8],
           [10.6, 0, -10.4],
+          [11.9, 0, -11.6],
         ],
       },
       // 5a. Campfire -> WoodenFootbridge West Approach
@@ -1520,13 +1522,13 @@ export function IslandConnectedPaths({ ...props }) {
           [2.2, 0, 8.0],
         ],
       },
-      // 5b. WoodenFootbridge East Exit -> South Cove Fishing Pier (8.2, 0, 14.8)
+      // 5b. WoodenFootbridge East Exit -> South Cove Fishing Pier entry planks (8.0, 0, 10.75)
       {
         width: 1.24,
         points: [
           [5.0, 0, 8.8],
           [6.4, 0, 9.6],
-          [7.5, 0, 10.4],
+          [8.0, 0, 10.75],
         ],
       },
     ],
@@ -1668,8 +1670,8 @@ function isZoneClear(x, z, margin = 0, { avoidShowcaseTrees = false } = {}) {
 
   // 3. Landmark pads
   if (Math.hypot(x, z - 0.5) < 4.2 + margin) return false; // Campfire + Hero + Puppy + Postbox
-  if (boxDist(x, z, -14.2, 3.2, 4.4, 4.0) < margin) return false; // West Valley CropFarm
-  if (boxDist(x, z, 14.2, 2.8, 3.5, 3.1) < margin) return false; // East Orchard ChickenFarm
+  if (boxDist(x, z, -14.2, 3.2, 4.3, 4.5) < margin) return false; // West Valley CropFarm
+  if (boxDist(x, z, 13.8, 1.4, 3.9, 4.3) < margin) return false; // East Orchard ChickenFarm
   if (boxDist(x, z, -13.0, -12.5, 3.8, 3.8) < margin) return false; // NW Sacred Grove RuneShrine
   if (Math.hypot(x - 13.2, z - -13.0) < 4.6 + margin) return false; // NE High Ridge LookoutTower
 
@@ -1713,7 +1715,7 @@ function getDenseFoliageLayout() {
       { x: -17.5, z: 12.6, variant: 'oak', height: 4.5 },
       { x: -13.5, z: 16.5, variant: 'pine', height: 4.6 },
       { x: -8.2, z: 14.5, variant: 'round', height: 4.0 },
-      { x: -8.8, z: 8.2, variant: 'blossom', height: 3.6 },
+      { x: -17.4, z: 9.2, variant: 'blossom', height: 3.6 },
       { x: -3.6, z: 17.2, variant: 'pine', height: 4.4 },
       { x: -1.8, z: 12.2, variant: 'round', height: 3.8 },
       // NW Sacred Grove framing RuneShrine (-13.0, -12.5)
@@ -1741,10 +1743,10 @@ function getDenseFoliageLayout() {
       { x: 19.5, z: 9.8, variant: 'round', height: 4.1 },
       { x: 15.0, z: 12.8, variant: 'oak', height: 4.4 },
       { x: 10.8, z: 8.0, variant: 'sapling', height: 3.2 },
-      { x: 11.5, z: -2.2, variant: 'amber', height: 4.0 },
+      { x: 16.6, z: -4.2, variant: 'amber', height: 4.0 },
       // Central & intermediate meadow groves
       { x: -5.5, z: -2.5, variant: 'round', height: 3.8 },
-      { x: -4.2, z: 5.8, variant: 'oak', height: 4.2 },
+      { x: -7.8, z: -2.2, variant: 'oak', height: 4.2 },
       { x: 4.5, z: -4.8, variant: 'sapling', height: 3.1 },
       { x: -19.8, z: 3.2, variant: 'round', height: 4.0 },
       { x: 19.2, z: -3.2, variant: 'oak', height: 4.3 },
@@ -1765,7 +1767,7 @@ function getDenseFoliageLayout() {
 
     // 2. ~26 berry bushes around clearings, paths & cliff edges
     const bushCandidates = [
-      [-5.2, 0.2], [-8.8, 4.8], [-12.5, 8.8], [-19.5, 6.8], [-19.8, -3.5],
+      [-5.2, 0.2], [-6.2, 8.8], [-12.5, 8.8], [-19.5, 6.8], [-19.8, -3.5],
       [-16.2, 13.8], [-9.2, 16.0], [-3.8, 14.5], [-1.8, 8.5], [-19.2, -11.5],
       [-16.0, -17.2], [-8.5, -16.8], [-3.8, -12.5], [1.8, -13.5], [6.8, -16.0],
       [11.5, -17.2], [18.5, -15.5], [20.2, -9.8], [19.8, -2.5], [19.5, 6.8],
@@ -1940,6 +1942,7 @@ function getDenseFoliageLayout() {
     const benchList = [
       { x: -1.8, z: 4.8, rotY: 0.35 },
       { x: 5.4, z: 3.4, rotY: -1.1 },
+      { x: -12.6, z: 14.2, rotY: 0.45 },
     ]
       .filter((p) => isZoneClear(p.x, p.z, 0.15))
       .map((p) => ({ ...p, y: getTerrainElevation(p.x, p.z).y }));
@@ -1947,6 +1950,7 @@ function getDenseFoliageLayout() {
     const crateList = [
       { x: -9.8, z: 4.8, rotY: 0.3 },
       { x: 9.8, z: 3.6, rotY: -0.4 },
+      { x: 18.6, z: 6.2, rotY: -0.55 },
     ]
       .filter((p) => isZoneClear(p.x, p.z, 0.15))
       .map((p) => ({ ...p, y: getTerrainElevation(p.x, p.z).y }));

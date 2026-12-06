@@ -1,7 +1,13 @@
-import React, { useEffect, useCallback, useState } from 'react'
+import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { useWorld } from '../context/WorldContext.jsx'
 import { ABOUT_ME, CONTACT, PROJECTS, SKILLS, EXPERIENCE } from '../data/portfolioData.js'
 import { playPanelClose } from '../utils/soundEffects.js'
+import {
+  getIslandBoundaryRadius,
+  getTerrainElevation,
+  PATH_POLYLINES,
+  STREAM_CONTROL_POINTS,
+} from '../models/world/IslandTerrain.jsx'
 
 const THEME = {
   parchment: '#F4E6C6',
@@ -771,12 +777,267 @@ function ContactPanelContent() {
   )
 }
 
+const MAP_LANDMARKS = [
+  { id: 'campfire', label: 'Campfire', x: 0, z: 2.3, color: '#D97724' },
+  { id: 'cropfarm', label: 'Crop Farm', x: -10.45, z: 4.0, color: '#6E9A38' },
+  { id: 'chickenfarm', label: 'Chicken Farm', x: 10.35, z: 1.4, color: '#C98A2C' },
+  { id: 'shrine', label: 'Rune Shrine', x: -12.3, z: -10.4, color: '#2B8E9B' },
+  { id: 'tower', label: 'Lookout Tower', x: 11.9, z: -11.6, color: '#946133' },
+  { id: 'fishing', label: 'Fishing Pier', x: 8.2, z: 12.2, color: '#1D7D89' },
+]
+
+function WorldMapPanelContent() {
+  const { playerPosRef, teleportToPoint, warpToZone } = useWorld()
+  const svgRef = useRef(null)
+  const [hoverCoords, setHoverCoords] = useState(null)
+
+  // Sample exact island perimeter polygon for the cartographic SVG map
+  const islandPathD = useMemo(() => {
+    const pts = []
+    const steps = 96
+    for (let i = 0; i < steps; i++) {
+      const th = (i / steps) * Math.PI * 2
+      const r = getIslandBoundaryRadius(th)
+      const x = 0.8 + r * Math.cos(th)
+      const z = -0.6 + r * Math.sin(th)
+      pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(2)},${z.toFixed(2)}`)
+    }
+    return `${pts.join(' ')} Z`
+  }, [])
+
+  const streamPathD = useMemo(() => {
+    return STREAM_CONTROL_POINTS.map(
+      ([x, z], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(2)},${z.toFixed(2)}`
+    ).join(' ')
+  }, [])
+
+  const clientToWorld = useCallback((clientX, clientY) => {
+    const svg = svgRef.current
+    if (!svg) return null
+    const rect = svg.getBoundingClientRect()
+    if (!rect.width || !rect.height) return null
+    const nx = (clientX - rect.left) / rect.width
+    const ny = (clientY - rect.top) / rect.height
+    const wx = -27 + nx * 54
+    const wz = -24 + ny * 48
+    return { wx, wz }
+  }, [])
+
+  const handleMapClick = useCallback(
+    (e) => {
+      const pt = clientToWorld(e.clientX, e.clientY)
+      if (!pt) return
+      let { wx, wz } = pt
+
+      // If clicked in South Cove water bay, snap onto the Fishing Pier deck
+      if (wx > 2.3 && wz > 10.1) {
+        playPanelClose()
+        teleportToPoint?.(8.2, 12.2, 0)
+        return
+      }
+
+      // Clamp safely inside island perimeter
+      const dx = wx - 0.8
+      const dz = wz + 0.6
+      const th = Math.atan2(dz, dx)
+      const maxR = Math.max(2, getIslandBoundaryRadius(th) - 1.1)
+      const r = Math.hypot(dx, dz)
+      if (r > maxR) {
+        wx = 0.8 + (dx / r) * maxR
+        wz = -0.6 + (dz / r) * maxR
+      }
+
+      const ev = getTerrainElevation(wx, wz)
+      playPanelClose()
+      teleportToPoint?.(wx, wz, Math.max(0, ev.y))
+    },
+    [clientToWorld, teleportToPoint]
+  )
+
+  const px = playerPosRef?.current?.x ?? 0
+  const pz = playerPosRef?.current?.z ?? 2.3
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <p style={{ margin: 0, fontSize: '14px', color: THEME.slateMuted }}>
+        Click <strong>anywhere on the parchment island</strong> or tap a landmark seal below to teleport instantly.
+      </p>
+
+      <div
+        style={{
+          position: 'relative',
+          borderRadius: '10px',
+          overflow: 'hidden',
+          border: '1.5px solid rgba(138, 94, 43, 0.5)',
+          background: 'radial-gradient(circle at 50% 45%, #F6E9C9 0%, #E7CFA1 100%)',
+          boxShadow: 'inset 0 0 24px rgba(120, 78, 30, 0.22)',
+        }}
+      >
+        <svg
+          ref={svgRef}
+          viewBox="-27 -24 54 48"
+          onClick={handleMapClick}
+          onMouseMove={(e) => setHoverCoords(clientToWorld(e.clientX, e.clientY))}
+          onMouseLeave={() => setHoverCoords(null)}
+          style={{ width: '100%', height: 'auto', display: 'block', cursor: 'crosshair' }}
+        >
+          {/* Subtle cartographic grid lines */}
+          {[-15, 0, 15].map((g) => (
+            <React.Fragment key={g}>
+              <line x1={g} y1={-24} x2={g} y2={24} stroke="rgba(125, 86, 40, 0.14)" strokeWidth="0.18" />
+              <line x1={-27} y1={g} x2={27} y2={g} stroke="rgba(125, 86, 40, 0.14)" strokeWidth="0.18" />
+            </React.Fragment>
+          ))}
+
+          {/* South Cove Ocean Bay */}
+          <rect
+            x="2.4"
+            y="10.2"
+            width="14.8"
+            height="11.8"
+            rx="1.0"
+            fill="rgba(48, 168, 190, 0.34)"
+            stroke="rgba(36, 120, 140, 0.55)"
+            strokeWidth="0.35"
+          />
+
+          {/* Island landmass */}
+          <path
+            d={islandPathD}
+            fill="rgba(156, 186, 102, 0.48)"
+            stroke="#6C4A24"
+            strokeWidth="0.55"
+            strokeLinejoin="round"
+          />
+
+          {/* NE High Ridge & NW Terrace contour rings */}
+          <circle cx="13.2" cy="-13.0" r="5.2" fill="rgba(124, 156, 76, 0.28)" stroke="rgba(108, 74, 36, 0.35)" strokeWidth="0.25" strokeDasharray="0.9 0.7" />
+          <rect x="-17.2" y="-16.7" width="8.4" height="8.4" rx="1.6" fill="rgba(124, 156, 76, 0.24)" stroke="rgba(108, 74, 36, 0.32)" strokeWidth="0.25" strokeDasharray="0.9 0.7" />
+
+          {/* Dashed ink cobblestone paths */}
+          {PATH_POLYLINES.map((poly, idx) => (
+            <path
+              key={`p-${idx}`}
+              d={poly.map(([x, z], i) => `${i === 0 ? 'M' : 'L'}${x},${z}`).join(' ')}
+              fill="none"
+              stroke="#7E572C"
+              strokeWidth="0.7"
+              strokeDasharray="1.1 0.8"
+              strokeLinecap="round"
+            />
+          ))}
+
+          {/* Meandering stream */}
+          <path
+            d={streamPathD}
+            fill="none"
+            stroke="#2E9FB5"
+            strokeWidth="1.05"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity="0.75"
+          />
+
+          {/* Pier wooden dock */}
+          <rect x="7.0" y="10.5" width="2.4" height="4.8" rx="0.25" fill="#9E6B3B" stroke="#5A3718" strokeWidth="0.25" />
+
+          {/* Hover reticle */}
+          {hoverCoords && (
+            <circle
+              cx={hoverCoords.wx}
+              cy={hoverCoords.wz}
+              r="1.1"
+              fill="none"
+              stroke="#8C5A1B"
+              strokeWidth="0.28"
+              strokeDasharray="0.5 0.4"
+            />
+          )}
+
+          {/* Landmark pins */}
+          {MAP_LANDMARKS.map((lm) => (
+            <g
+              key={lm.id}
+              onClick={(e) => {
+                e.stopPropagation()
+                playPanelClose()
+                warpToZone?.(lm.id)
+              }}
+              style={{ cursor: 'pointer' }}
+            >
+              <circle cx={lm.x} cy={lm.z} r="1.45" fill={lm.color} stroke="#FFF6DF" strokeWidth="0.35" />
+              <text
+                x={lm.x}
+                y={lm.z - 2.05}
+                textAnchor="middle"
+                fill="#2E2012"
+                fontSize="1.85"
+                fontWeight="700"
+                fontFamily="Cinzel, Georgia, serif"
+              >
+                {lm.label}
+              </text>
+            </g>
+          ))}
+
+          {/* Live Player "You" Marker */}
+          <g>
+            <circle cx={px} cy={pz} r="1.65" fill="rgba(220, 68, 55, 0.25)" />
+            <circle cx={px} cy={pz} r="0.85" fill="#C93A2B" stroke="#FFF9EE" strokeWidth="0.3" />
+          </g>
+
+          {/* Compass Rose (Top-Right) */}
+          <g transform="translate(22, -19)">
+            <circle cx="0" cy="0" r="2.7" fill="rgba(246, 232, 198, 0.72)" stroke="#7A5226" strokeWidth="0.25" />
+            <polygon points="0,-2.3 0.55,0 -0.55,0" fill="#8C2F23" />
+            <polygon points="0,2.3 0.55,0 -0.55,0" fill="#6B5236" />
+            <polygon points="2.3,0 0,0.45 0,-0.45" fill="#6B5236" />
+            <polygon points="-2.3,0 0,0.45 0,-0.45" fill="#6B5236" />
+            <text x="0" y="-2.9" textAnchor="middle" fill="#5A3918" fontSize="1.6" fontWeight="800">N</text>
+          </g>
+        </svg>
+      </div>
+
+      {/* Quick Landmark Teleport Buttons */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        {MAP_LANDMARKS.map((lm) => (
+          <button
+            key={lm.id}
+            type="button"
+            onClick={() => {
+              playPanelClose()
+              warpToZone?.(lm.id)
+            }}
+            style={{
+              padding: '6px 11px',
+              borderRadius: '999px',
+              border: `1px solid ${THEME.border}`,
+              background: 'rgba(255, 250, 236, 0.85)',
+              color: THEME.slate,
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: lm.color }} />
+            {lm.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 const PANEL_TITLES = {
   about: { badge: 'Campfire Chronicle', title: 'About Me' },
   contact: { badge: 'Crossroads Postbox', title: 'Contact' },
   project: { badge: 'Bay Discovery', title: 'Project Spotlight' },
   skills: { badge: 'Rune Shrine', title: 'Skills & Craft' },
   experience: { badge: 'Lookout Tower', title: 'Experience Timeline' },
+  worldmap: { badge: 'Cartographer Scroll', title: 'Island Map & Warp' },
 }
 
 export function PortfolioDrawer() {
@@ -966,6 +1227,7 @@ export function PortfolioDrawer() {
               )}
               {activePanel.type === 'skills' && <SkillsPanelContent />}
               {activePanel.type === 'experience' && <ExperiencePanelContent />}
+              {activePanel.type === 'worldmap' && <WorldMapPanelContent />}
             </div>
           </div>
         </div>

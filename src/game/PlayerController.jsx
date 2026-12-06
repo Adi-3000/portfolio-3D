@@ -14,10 +14,17 @@ import { playStep, playJump, playLand, playGlideOpen } from '../utils/soundEffec
 const RESPAWN_POS = { x: 1.95, y: 0, z: 1.85, rotY: -0.55 };
 const CAMPFIRE_SIT_POS = {
   x: 1.35,
-  y: 0.16,
-  z: 1.35,
-  rotY: Math.atan2(0 - 1.35, 0.5 - 1.35),
+  y: 0.22,
+  z: 1.74,
+  rotY: Math.atan2(0 - 1.35, 0.5 - 1.74),
 };
+const TOWER_TELESCOPE_POS = {
+  x: 13.155,
+  y: 7.316,
+  z: -13.297,
+  rotY: -0.35,
+};
+const TOWER_EXIT_POS = { x: 11.9, y: 2.6, z: -11.6, rotY: -0.35 };
 
 // Camera-aligned isometric axes for camera offset [+11.5, +11.5, +11.5]
 // Screen Up (W) -> NW (-1, 0, -1), Screen Right (D) -> NE (+1, 0, -1)
@@ -62,6 +69,7 @@ export function PlayerController({ pettingActive = false }) {
     }))
   );
   const stepTimerRef = useRef(0);
+  const prevPanelTypeRef = useRef(null);
   const keysRef = useRef({
     forward: false,
     backward: false,
@@ -172,11 +180,50 @@ export function PlayerController({ pettingActive = false }) {
 
     if (hero) hero.visible = true;
 
-    if (playerMode === 'sitting') {
+    // Restore hero back to Lookout Tower entrance when Experience panel closes
+    const curPanelType = activePanel?.type || null;
+    if (prevPanelTypeRef.current === 'experience' && curPanelType !== 'experience') {
+      pos.x = TOWER_EXIT_POS.x;
+      pos.y = TOWER_EXIT_POS.y;
+      pos.z = TOWER_EXIT_POS.z;
+      pos.rotY = TOWER_EXIT_POS.rotY;
+      pos.vx = 0;
+      pos.vz = 0;
+      pos.vy = 0;
+      pos.grounded = true;
+      if (hero) {
+        hero.position.set(pos.x, pos.y, pos.z);
+        hero.rotation.y = pos.rotY;
+      }
+    }
+    prevPanelTypeRef.current = curPanelType;
+
+    if (playerMode === 'sitting' || curPanelType === 'about') {
       pos.x = CAMPFIRE_SIT_POS.x;
       pos.y = CAMPFIRE_SIT_POS.y;
       pos.z = CAMPFIRE_SIT_POS.z;
       pos.rotY = CAMPFIRE_SIT_POS.rotY;
+      pos.vx = 0;
+      pos.vz = 0;
+      pos.vy = 0;
+      pos.grounded = true;
+      if (hero) {
+        hero.position.set(pos.x, pos.y, pos.z);
+        hero.rotation.y = pos.rotY;
+      }
+      if (lastAnimPoseRef.current !== 'sitting') {
+        lastAnimPoseRef.current = 'sitting';
+        setAnimPose('sitting');
+      }
+      spaceJustPressedRef.current = false;
+      return;
+    }
+
+    if (curPanelType === 'experience') {
+      pos.x = TOWER_TELESCOPE_POS.x;
+      pos.y = TOWER_TELESCOPE_POS.y;
+      pos.z = TOWER_TELESCOPE_POS.z;
+      pos.rotY = TOWER_TELESCOPE_POS.rotY;
       pos.vx = 0;
       pos.vz = 0;
       pos.vy = 0;

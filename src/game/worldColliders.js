@@ -78,12 +78,12 @@ const CIRCLE_COLLIDERS = [
 
 // Oriented bounding box colliders (world space, rotated around Y)
 const OBB_COLLIDERS = [
-  // West Valley CropFarmZone ([-14.2, 0, 3.2], rotY = 0.18) perimeter fence segments
-  ...buildZoneFenceOBBs(-14.2, 3.2, 0.18, 4.1, 3.8, 1.05).map((o) => ({ ...o, h: 0.72 })),
-  // East Orchard ChickenFarmZone ([13.8, 0, 1.4], rotY = -0.15, scale=1.08) perimeter fence segments
-  ...buildZoneFenceOBBs(13.8, 1.4, -0.15, 3.88, 3.45, 1.04).map((o) => ({ ...o, h: 0.72 })),
+  // West Valley CropFarmZone ([-14.2, 0, 3.2], rotY = 1.35) perimeter fence segments
+  ...buildZoneFenceOBBs(-14.2, 3.2, 1.35, 4.1, 3.8, 1.05).map((o) => ({ ...o, h: 0.72 })),
+  // East Orchard ChickenFarmZone ([13.8, 0, 1.4], rotY = -Math.PI / 2, scale=1.08) perimeter fence segments
+  ...buildZoneFenceOBBs(13.8, 1.4, -Math.PI / 2, 3.88, 3.45, 1.04).map((o) => ({ ...o, h: 0.72 })),
   // Chicken coop structure inside ChickenFarmZone (tall solid building)
-  { cx: 12.6, cz: 0.48, hx: 0.92, hz: 0.82, rotY: -0.15, h: 2.2 },
+  { cx: 15.69, cz: -0.60, hx: 0.92, hz: 0.82, rotY: -0.22, h: 2.2 },
 ];
 
 function buildZoneFenceOBBs(zx, zz, rotY, halfW, halfD, gateHalfW) {

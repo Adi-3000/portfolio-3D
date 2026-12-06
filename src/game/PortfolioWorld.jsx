@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
+import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { useWorld } from '../context/WorldContext.jsx'
 import { isTouchDevice } from '../utils/fullscreenLandscape.js'
-import { initAudioUnlockListeners, updateAmbientAudio } from '../utils/soundEffects.js'
+import { initAudioUnlockListeners, playPanelOpen, updateAmbientAudio } from '../utils/soundEffects.js'
 import { MeadowBunny } from '../models/characters/CompanionsAndFauna.jsx'
 import {
   SOLAR_CYCLE_DURATION_SEC,
@@ -29,6 +30,150 @@ import {
   RuneShrineZone,
   SkyAndFloatingIslands,
 } from '../models/index.js'
+
+function createSignPlankTexture(label) {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 64
+  const ctx = c.getContext('2d')
+
+  ctx.fillStyle = '#C9975E'
+  ctx.fillRect(0, 0, 256, 64)
+  ctx.strokeStyle = '#7C5028'
+  ctx.lineWidth = 4
+  ctx.strokeRect(2, 2, 252, 60)
+
+  // Subtle wood grain lines
+  ctx.strokeStyle = 'rgba(110, 68, 30, 0.22)'
+  ctx.lineWidth = 1.5
+  for (let y = 12; y < 56; y += 11) {
+    ctx.beginPath()
+    ctx.moveTo(6, y)
+    ctx.lineTo(250, y + (y % 2 === 0 ? 2 : -2))
+    ctx.stroke()
+  }
+
+  ctx.fillStyle = '#331E0E'
+  ctx.font = 'bold 26px system-ui, -apple-system, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(label, 122, 33)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+const SIGNPOST_ARMS = [
+  { label: 'RUNE SHRINE', y: 1.52, target: [-12.3, -10.4], color: '#D4A36A' },
+  { label: 'LOOKOUT TOWER', y: 1.35, target: [11.9, -11.6], color: '#C69258' },
+  { label: 'CHICKEN FARM', y: 1.18, target: [10.35, 1.4], color: '#CFA068' },
+  { label: 'FISHING PIER', y: 1.01, target: [8.0, 10.75], color: '#C38F55' },
+  { label: 'CROP FARM', y: 0.84, target: [-10.45, 4.0], color: '#CC9B62' },
+]
+
+function CampfireSignpost({ position = [1.15, 0, -4.15] }) {
+  const { openPanel } = useWorld()
+  const [hovered, setHovered] = useState(false)
+  const armTextures = useMemo(
+    () => SIGNPOST_ARMS.map((arm) => createSignPlankTexture(arm.label)),
+    []
+  )
+
+  useEffect(() => {
+    return () => {
+      if (hovered) document.body.style.cursor = 'auto'
+    }
+  }, [hovered])
+
+  return (
+    <group
+      position={position}
+      onClick={(e) => {
+        e.stopPropagation()
+        playPanelOpen()
+        openPanel('worldmap')
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation()
+        setHovered(true)
+        document.body.style.cursor = 'pointer'
+      }}
+      onPointerOut={() => {
+        setHovered(false)
+        document.body.style.cursor = 'auto'
+      }}
+    >
+      {/* Mossy stone collar at post base */}
+      <mesh position={[0, 0.06, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.14, 0.19, 0.14, 7]} />
+        <meshStandardMaterial color="#7C857A" roughness={0.92} />
+      </mesh>
+      {/* Main oak signpost */}
+      <mesh position={[0, 0.88, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.065, 0.08, 1.72, 8]} />
+        <meshStandardMaterial color={hovered ? '#8A5B32' : '#6D4626'} roughness={0.88} />
+      </mesh>
+      {/* Pointed finial cap */}
+      <mesh position={[0, 1.80, 0]} castShadow>
+        <coneGeometry args={[0.085, 0.16, 8]} />
+        <meshStandardMaterial color="#58371C" roughness={0.86} />
+      </mesh>
+
+      {/* 5 angled wooden arrow planks pointing toward each landmark */}
+      {SIGNPOST_ARMS.map((arm, idx) => {
+        const dx = arm.target[0] - position[0]
+        const dz = arm.target[1] - position[2]
+        const rotY = -Math.atan2(dz, dx)
+        const tex = armTextures[idx]
+        return (
+          <group key={arm.label} position={[0, arm.y, 0]} rotation={[0, rotY, 0]}>
+            <mesh position={[0.34, 0, 0]} castShadow>
+              <boxGeometry args={[0.72, 0.14, 0.042]} />
+              <meshStandardMaterial color={arm.color} roughness={0.84} />
+            </mesh>
+            {/* Pointed arrow tip */}
+            <mesh position={[0.76, 0, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
+              <coneGeometry args={[0.088, 0.15, 4]} />
+              <meshStandardMaterial color={arm.color} roughness={0.84} />
+            </mesh>
+            {/* Front & back readable sign faces */}
+            <mesh position={[0.35, 0, 0.023]}>
+              <planeGeometry args={[0.68, 0.125]} />
+              <meshBasicMaterial map={tex} />
+            </mesh>
+            <mesh position={[0.35, 0, -0.023]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[0.68, 0.125]} />
+              <meshBasicMaterial map={tex} />
+            </mesh>
+          </group>
+        )
+      })}
+
+      {hovered && (
+        <Html position={[0, 2.15, 0]} center distanceFactor={11} zIndexRange={[20, 0]}>
+          <div
+            style={{
+              background: 'rgba(244, 230, 198, 0.96)',
+              color: '#2E2012',
+              border: '1.5px solid #8C5A1B',
+              borderRadius: '999px',
+              padding: '4px 10px',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              boxShadow: '0 4px 12px rgba(28, 16, 6, 0.35)',
+              pointerEvents: 'none',
+            }}
+          >
+            Click for Island Map
+          </div>
+        </Html>
+      )}
+    </group>
+  )
+}
 
 function CrossroadsPostbox({ position = [3.4, 0, -1.6], rotation = [0, -0.5, 0] }) {
   return (
@@ -126,8 +271,8 @@ const LANTERN_SPECS = [
   { pos: [13.2, 6.8, -13.0], color: '#FFB85C', intensity: 4.5, dist: 11 },
   { pos: [7.5, 1.35, 14.3], color: '#FFB85C', intensity: 4.0, dist: 10 },
   { pos: [-13.0, 2.3, -12.5], color: '#5EEAD4', intensity: 4.2, dist: 10 },
-  { pos: [-16.6, 1.3, 1.2], color: '#FFD078', intensity: 3.2, dist: 8.5 },
-  { pos: [12.6, 1.4, 0.5], color: '#FFD078', intensity: 3.2, dist: 8.5 },
+  { pos: [-16.4, 1.35, 5.2], color: '#FFD078', intensity: 3.2, dist: 8.5 },
+  { pos: [15.69, 1.5, -0.6], color: '#FFD078', intensity: 3.4, dist: 9.0 },
 ]
 
 function TwilightLanternPools() {
@@ -446,6 +591,7 @@ export function PortfolioWorld() {
         <IslandDenseFoliage />
 
         <CampfireZone position={[0, 0, 0.5]} scale={1.15} />
+        <CampfireSignpost position={[1.15, 0, -4.15]} />
         <CrossroadsPostbox position={[3.4, 0, -1.6]} rotation={[0, -0.55, 0]} />
         <GoldenPuppy
           patrol
@@ -458,11 +604,11 @@ export function PortfolioWorld() {
         <MeadowBunny position={[16.8, 0, -4.4]} color="#FFF9F0" phaseOffset={3.8} hopRadius={0.8} />
         <CropFarmZone
           position={[-14.2, 0, 3.2]}
-          rotation={[0, 0.18, 0]}
+          rotation={[0, 1.35, 0]}
         />
         <ChickenFarmZone
           position={[13.8, 0, 1.4]}
-          rotation={[0, -0.15, 0]}
+          rotation={[0, -Math.PI / 2, 0]}
           scale={1.08}
           includeChickens
           onCollectEgg={incrementEggs}

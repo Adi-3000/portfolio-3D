@@ -125,6 +125,26 @@ export function WorldProvider({ children }) {
     )
   }, [])
 
+  const teleportToPoint = useCallback((x, z, y = 0) => {
+    playerPosRef.current.x = x
+    playerPosRef.current.y = y
+    playerPosRef.current.z = z
+    playerPosRef.current.vx = 0
+    playerPosRef.current.vz = 0
+    playerPosRef.current.vy = 0
+    playerPosRef.current.grounded = true
+
+    walkTargetRef.current = null
+    diveDepthRef.current = 0
+    setDiveDepth(0)
+    setActivePanel(null)
+    setPlayerMode((prev) =>
+      prev === 'sitting' || prev === 'diving' || prev === 'fishing' || prev === 'gliding'
+        ? 'exploring'
+        : prev
+    )
+  }, [])
+
   const triggerInteract = useCallback(() => {
     interactCallbackRef.current?.()
   }, [])
@@ -157,6 +177,7 @@ export function WorldProvider({ children }) {
       incrementEggs,
       recordFishCatch,
       warpToZone,
+      teleportToPoint,
       triggerInteract,
       showAssetShowcase,
       setShowAssetShowcase,
@@ -183,6 +204,7 @@ export function WorldProvider({ children }) {
       incrementEggs,
       recordFishCatch,
       warpToZone,
+      teleportToPoint,
       triggerInteract,
       showAssetShowcase,
       worldReady,
